@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from kosmo_desk_voice.brain import BrainError, ask_brain
+from deskbot.brain import BrainError, ask_brain
 
 
 def _settings(**overrides):
@@ -15,7 +15,7 @@ def _settings(**overrides):
         "openai_model": "desk-model",
         "system_prompt": "Be brief.",
         "webhook_url": "http://brain.local/hook",
-        "webhook_header_name": "X-Kosmo-Secret",
+        "webhook_header_name": "X-Deskbot-Secret",
     }
     base.update(overrides)
     return base
@@ -50,7 +50,7 @@ def test_openai_compatible_allows_missing_key_for_local_ollama() -> None:
     client = httpx.Client(transport=httpx.MockTransport(handler))
     reply = ask_brain(
         "status",
-        _settings(openai_base_url="http://kosmoforge00.tailc8c831.ts.net:11434/v1"),
+        _settings(openai_base_url="http://127.0.0.1:11434/v1"),
         {"openai_api_key": ""},
         client,
     )
@@ -62,7 +62,7 @@ def test_webhook_posts_text_and_optional_secret() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["url"] = str(request.url)
-        seen["secret"] = request.headers.get("x-kosmo-secret")
+        seen["secret"] = request.headers.get("x-deskbot-secret")
         seen["body"] = json.loads(request.content.decode())
         return httpx.Response(200, json={"text": "Webhook says hi"})
 

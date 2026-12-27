@@ -5,8 +5,8 @@ __pycache__/
 .mypy_cache/
 data/*
 !data/.gitkeep
-kosmo-desk-voice/data/*
-!kosmo-desk-voice/data/.gitkeep
+deskbot-voice/data/*
+!deskbot-voice/data/.gitkeep
 *.egg-info/
 .coverage
 dist/

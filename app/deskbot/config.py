@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_SYSTEM_PROMPT = (
-    "You are Kosmo, a desk voice assistant. Reply in one or two short spoken "
+    "You are Deskbot, a desk voice assistant. Reply in one or two short spoken "
     "sentences. Do not use markdown, lists, or emoji."
 )
 
@@ -19,10 +19,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "openai_base_url": "https://api.x.ai/v1",
     "openai_model": "",
     "webhook_url": "",
-    "webhook_header_name": "X-Kosmo-Secret",
+    "webhook_header_name": "X-Deskbot-Secret",
     "system_prompt": DEFAULT_SYSTEM_PROMPT,
     "wake_enabled": True,
-    "wake_phrase": "hey kosmo",
+    "wake_phrase": "hey deskbot",
     "capture_device": "",
     "playback_device": "",
     "volume": 80,
@@ -77,7 +77,7 @@ def load_settings(root: Path | None = None) -> dict[str, Any]:
             if key in DEFAULT_SETTINGS:
                 settings[key] = value
     settings["volume"] = _clamp_volume(settings.get("volume", 80))
-    settings["wake_phrase"] = str(settings.get("wake_phrase") or "hey kosmo").strip() or "hey kosmo"
+    settings["wake_phrase"] = str(settings.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
     if settings.get("brain") not in ("openai", "webhook"):
         settings["brain"] = "openai"
     return settings
@@ -91,12 +91,12 @@ def save_settings(settings: dict[str, Any], root: Path | None = None) -> dict[st
             cleaned[key] = settings[key]
     cleaned["volume"] = _clamp_volume(cleaned.get("volume", 80))
     cleaned["wake_enabled"] = bool(cleaned.get("wake_enabled"))
-    cleaned["wake_phrase"] = str(cleaned.get("wake_phrase") or "hey kosmo").strip() or "hey kosmo"
+    cleaned["wake_phrase"] = str(cleaned.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
     cleaned["openai_base_url"] = str(cleaned.get("openai_base_url") or "").rstrip("/")
     cleaned["openai_model"] = str(cleaned.get("openai_model") or "").strip()
     cleaned["webhook_url"] = str(cleaned.get("webhook_url") or "").strip()
     cleaned["webhook_header_name"] = (
-        str(cleaned.get("webhook_header_name") or "X-Kosmo-Secret").strip() or "X-Kosmo-Secret"
+        str(cleaned.get("webhook_header_name") or "X-Deskbot-Secret").strip() or "X-Deskbot-Secret"
     )
     cleaned["capture_device"] = str(cleaned.get("capture_device") or "").strip()
     cleaned["playback_device"] = str(cleaned.get("playback_device") or "").strip()

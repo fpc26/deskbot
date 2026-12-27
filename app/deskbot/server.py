@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from kosmo_desk_voice import audio
-from kosmo_desk_voice.auth import (
+from deskbot import audio
+from deskbot.auth import (
     auth_mode,
     create_session,
     password_is_set,
@@ -20,13 +20,13 @@ from kosmo_desk_voice.auth import (
     set_password,
     verify_password,
 )
-from kosmo_desk_voice.config import public_settings, save_secrets, save_settings
-from kosmo_desk_voice.pipeline import pipeline
+from deskbot.config import public_settings, save_secrets, save_settings
+from deskbot.pipeline import pipeline
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-COOKIE = "kosmo_session"
+COOKIE = "deskbot_session"
 
-app = FastAPI(title="Kosmo Desk Voice", docs_url=None, redoc_url=None)
+app = FastAPI(title="Deskbot", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -54,7 +54,7 @@ class SettingsBody(BaseModel):
 
 @app.on_event("startup")
 def _startup() -> None:
-    from kosmo_desk_voice.config import data_dir
+    from deskbot.config import data_dir
 
     root = data_dir()
     probe = root / ".write_test"
@@ -219,4 +219,4 @@ def main() -> None:
 
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8080"))
-    uvicorn.run("kosmo_desk_voice.server:app", host=host, port=port, log_level="info")
+    uvicorn.run("deskbot.server:app", host=host, port=port, log_level="info")

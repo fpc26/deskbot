@@ -1,37 +1,37 @@
 manifestVersion: 1
-id: kosmo-desk-voice
+id: deskbot-voice
 storage:
   dataRoot: data
-name: Kosmo Desk Voice
+name: Deskbot
 tagline: Local-first desk voice assistant for a USB speakerphone
-icon: https://raw.githubusercontent.com/fpc26/kosmo-desk-voice/main/kosmo-desk-voice/icon.svg
+icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
 category: Productivity
 version: "0.1.0"
 port: 8747
 description: >-
-  Kosmo Desk Voice is a local-first desk assistant for a Raspberry Pi with a USB
+  Deskbot is a local-first desk assistant for a Raspberry Pi with a USB
   speakerphone. Speech-to-text and speech synthesis stay on the device. Only the
   transcribed text is sent to the brain you choose.
 
 
   Open settings after install, pick a brain, and paste an API key if the endpoint
   needs one. The default brain is an OpenAI-compatible chat endpoint. That can be
-  xAI's API at https://api.x.ai/v1, or a local server such as Ollama. A generic
-  webhook brain is also available.
+  xAI's Grok API at https://api.x.ai/v1, or a local server such as Ollama. A
+  generic webhook brain is also available, including a Grok Bot webhook.
 
 
   The app needs the host USB audio device. Plug in the speakerphone before you
   start a conversation. Use Test mic and Test speaker on the settings page if
   capture or playback is silent.
 
-developer: KosmoGrow
-website: https://github.com/fpc26/kosmo-desk-voice
+developer: Deskbot
+website: https://github.com/fpc26/deskbot
 submitter: Francesco
-submission: https://github.com/fpc26/kosmo-desk-voice
-repo: https://github.com/fpc26/kosmo-desk-voice
-support: https://github.com/fpc26/kosmo-desk-voice/issues
+submission: https://github.com/fpc26/deskbot
+repo: https://github.com/fpc26/deskbot
+support: https://github.com/fpc26/deskbot/issues
 gallery:
-  - https://raw.githubusercontent.com/fpc26/kosmo-desk-voice/main/kosmo-desk-voice/icon.svg
+  - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
 releaseNotes: ""
 dependencies: []
 path: ""

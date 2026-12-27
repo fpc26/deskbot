@@ -7,7 +7,7 @@ import os
 import wave
 from pathlib import Path
 
-from kosmo_desk_voice.wavutil import ensure_mono_16k
+from deskbot.wavutil import ensure_mono_16k
 
 _model = None
 

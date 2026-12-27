@@ -79,7 +79,7 @@ def _ask_webhook(
         raise BrainError("Webhook URL is empty")
     headers = {"Content-Type": "application/json"}
     secret = secrets.get("webhook_secret") or ""
-    header_name = str(settings.get("webhook_header_name") or "X-Kosmo-Secret")
+    header_name = str(settings.get("webhook_header_name") or "X-Deskbot-Secret")
     if secret:
         headers[header_name] = secret
     response = _post_raw(url, {"text": text}, headers, client)

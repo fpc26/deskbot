@@ -9,7 +9,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from kosmo_desk_voice.config import AUTH_FILE, _read_json, _write_json, data_dir
+from deskbot.config import AUTH_FILE, _read_json, _write_json, data_dir
 
 PBKDF2_ROUNDS = 200_000
 SESSION_BYTES = 32

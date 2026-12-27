@@ -20,12 +20,13 @@ jobs:
       - name: Unit tests
         run: pytest -q
       - name: Build image
-        run: docker build -t ghcr.io/fpc26/kosmo-desk-voice:0.1.0 .
+        run: docker build -t ghcr.io/fpc26/deskbot:0.1.0 .
       - name: Speech pipeline smoke test
-        run: docker run --rm ghcr.io/fpc26/kosmo-desk-voice:0.1.0 python -m kosmo_desk_voice.smoke
+        run: docker run --rm ghcr.io/fpc26/deskbot:0.1.0 python -m deskbot.smoke
       - name: Standalone compose smoke test
         run: |
           mkdir -p data
+          sudo chown -R 1000:1000 data
           docker compose -f docker-compose.ci.yml up -d
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8747/health; then
@@ -59,5 +60,5 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/fpc26/kosmo-desk-voice:0.1.0
-            ghcr.io/fpc26/kosmo-desk-voice:latest
+            ghcr.io/fpc26/deskbot:0.1.0
+            ghcr.io/fpc26/deskbot:latest

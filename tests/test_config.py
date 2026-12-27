@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from kosmo_desk_voice.config import (
+from deskbot.config import (
     append_transcript,
     load_secrets,
     load_settings,
@@ -17,7 +17,7 @@ def test_defaults_and_roundtrip(tmp_path: Path) -> None:
     settings = load_settings(tmp_path)
     assert settings["brain"] == "openai"
     assert settings["openai_base_url"] == "https://api.x.ai/v1"
-    assert settings["wake_phrase"] == "hey kosmo"
+    assert settings["wake_phrase"] == "hey deskbot"
     save_settings({"wake_phrase": "hello desk", "volume": 140, "brain": "webhook"}, tmp_path)
     loaded = load_settings(tmp_path)
     assert loaded["wake_phrase"] == "hello desk"
@@ -39,7 +39,7 @@ def test_secrets_are_masked_and_blank_keeps_value(tmp_path: Path) -> None:
 def test_transcript_keeps_last_exchanges(tmp_path: Path) -> None:
     for index in range(15):
         append_transcript(f"u{index}", f"a{index}", tmp_path)
-    from kosmo_desk_voice.config import load_transcript
+    from deskbot.config import load_transcript
 
     items = load_transcript(tmp_path)
     assert len(items) == 12

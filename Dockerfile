@@ -23,8 +23,8 @@ RUN apt-get update \
         unzip \
     && rm -rf /var/lib/apt/lists/* \
     && (getent group audio >/dev/null || groupadd -g 29 audio) \
-    && groupadd -g 1000 kosmo \
-    && useradd --uid 1000 --gid 1000 --groups audio --create-home --home-dir /home/kosmo kosmo \
+    && groupadd -g 1000 deskbot \
+    && useradd --uid 1000 --gid 1000 --groups audio --create-home --home-dir /home/deskbot deskbot \
     && mkdir -p /opt/models /opt/piper /data /app
 
 WORKDIR /tmp/build
@@ -74,4 +74,4 @@ VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"
 
-CMD ["python", "-m", "kosmo_desk_voice"]
+CMD ["python", "-m", "deskbot"]

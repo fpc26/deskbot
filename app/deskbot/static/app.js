@@ -43,7 +43,7 @@ function renderTranscript(items) {
   }
   for (const item of items.slice().reverse()) {
     const li = document.createElement("li");
-    li.textContent = `You: ${item.user || "(none)"} — Kosmo: ${item.assistant || ""}`;
+    li.textContent = `You: ${item.user || "(none)"} — Deskbot: ${item.assistant || ""}`;
     list.appendChild(li);
   }
 }
@@ -63,10 +63,10 @@ async function loadApp() {
   $("openai_base_url").value = settings.openai_base_url || "";
   $("openai_model").value = settings.openai_model || "";
   $("webhook_url").value = settings.webhook_url || "";
-  $("webhook_header_name").value = settings.webhook_header_name || "X-Kosmo-Secret";
+  $("webhook_header_name").value = settings.webhook_header_name || "X-Deskbot-Secret";
   $("system_prompt").value = settings.system_prompt || "";
   $("wake_enabled").checked = !!settings.wake_enabled;
-  $("wake_phrase").value = settings.wake_phrase || "hey kosmo";
+  $("wake_phrase").value = settings.wake_phrase || "hey deskbot";
   $("volume").value = settings.volume;
   $("key-mask").textContent = settings.openai_api_key_set
     ? `Stored key: ${settings.openai_api_key_masked}`

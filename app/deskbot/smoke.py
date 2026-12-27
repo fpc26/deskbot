@@ -6,24 +6,24 @@ import argparse
 import wave
 from pathlib import Path
 
-from kosmo_desk_voice.pipeline import run_wav_turn
-from kosmo_desk_voice.tts import synthesize
-from kosmo_desk_voice.wavutil import ensure_mono_16k, wav_duration_seconds
+from deskbot.pipeline import run_wav_turn
+from deskbot.tts import synthesize
+from deskbot.wavutil import ensure_mono_16k, wav_duration_seconds
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--in-wav", default="")
-    parser.add_argument("--out-wav", default="/tmp/kosmo_smoke_out.wav")
+    parser.add_argument("--out-wav", default="/tmp/deskbot_smoke_out.wav")
     args = parser.parse_args()
 
-    work = Path("/tmp/kosmo_smoke")
+    work = Path("/tmp/deskbot_smoke")
     work.mkdir(parents=True, exist_ok=True)
     if args.in_wav:
         source = Path(args.in_wav)
     else:
         spoken = work / "prompt_raw.wav"
-        synthesize("hello kosmo, are you there", spoken)
+        synthesize("hello deskbot, are you there", spoken)
         source = ensure_mono_16k(spoken, work / "prompt.wav")
 
     def fake_brain(text: str) -> str:

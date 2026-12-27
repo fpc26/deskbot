@@ -4,9 +4,9 @@
 #    or: sudo ./install.sh
 set -euo pipefail
 
-INSTALL_DIR="${INSTALL_DIR:-/opt/kosmo-desk-voice}"
-REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/fpc26/kosmo-desk-voice/main}"
-IMAGE="${IMAGE:-ghcr.io/fpc26/kosmo-desk-voice:0.1.0}"
+INSTALL_DIR="${INSTALL_DIR:-/opt/deskbot}"
+REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/fpc26/deskbot/main}"
+IMAGE="${IMAGE:-ghcr.io/fpc26/deskbot:0.1.0}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Run as root: sudo $0" >&2
@@ -36,10 +36,10 @@ chown -R 1000:1000 "${INSTALL_DIR}/data"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "${SCRIPT_DIR}/docker-compose.yml" ]]; then
   cp "${SCRIPT_DIR}/docker-compose.yml" "${INSTALL_DIR}/docker-compose.yml"
-  cp "${SCRIPT_DIR}/systemd/kosmo-desk-voice.service" /etc/systemd/system/kosmo-desk-voice.service
+  cp "${SCRIPT_DIR}/systemd/deskbot.service" /etc/systemd/system/deskbot.service
 else
   curl -fsSL "${REPO_RAW}/docker-compose.yml" -o "${INSTALL_DIR}/docker-compose.yml"
-  curl -fsSL "${REPO_RAW}/systemd/kosmo-desk-voice.service" -o /etc/systemd/system/kosmo-desk-voice.service
+  curl -fsSL "${REPO_RAW}/systemd/deskbot.service" -o /etc/systemd/system/deskbot.service
 fi
 
 detect_usb() {
@@ -71,12 +71,12 @@ echo "Pulling ${IMAGE}..."
 docker pull "${IMAGE}"
 
 # Rewrite the compose image in case IMAGE was overridden.
-sed -i "s|image: ghcr.io/fpc26/kosmo-desk-voice:.*|image: ${IMAGE}|" "${INSTALL_DIR}/docker-compose.yml"
+sed -i "s|image: ghcr.io/fpc26/deskbot:.*|image: ${IMAGE}|" "${INSTALL_DIR}/docker-compose.yml"
 
 systemctl daemon-reload
-systemctl enable --now kosmo-desk-voice.service
+systemctl enable --now deskbot.service
 
 echo
-echo "Kosmo Desk Voice is installed."
+echo "Deskbot is installed."
 echo "Open http://$(hostname -I | awk '{print $1}'):8747 and set a settings password."
 echo "USB audio is passed through /dev/snd. If capture fails, stop other apps using the speakerphone."

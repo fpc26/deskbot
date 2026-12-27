@@ -2,16 +2,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from kosmo_desk_voice.audio import list_devices
-from kosmo_desk_voice.auth import password_is_set, session_valid, set_password, verify_password, create_session
-from kosmo_desk_voice.wake import phrase_detected, strip_phrase
-from kosmo_desk_voice.wavutil import apply_volume, resample_mono, rms_int16, write_wav, read_wav
+from deskbot.audio import list_devices
+from deskbot.auth import password_is_set, session_valid, set_password, verify_password, create_session
+from deskbot.wake import phrase_detected, strip_phrase
+from deskbot.wavutil import apply_volume, resample_mono, rms_int16, write_wav, read_wav
 
 
 def test_wake_phrase_normalizes_and_strips() -> None:
-    assert phrase_detected("Hey, Kosmo!", "hey kosmo")
-    assert not phrase_detected("hello there", "hey kosmo")
-    assert strip_phrase("hey kosmo what time is it", "hey kosmo") == "what time is it"
+    assert phrase_detected("Hey, Deskbot!", "hey deskbot")
+    assert not phrase_detected("hello there", "hey deskbot")
+    assert strip_phrase("hey deskbot what time is it", "hey deskbot") == "what time is it"
 
 
 def test_password_hash_and_session(tmp_path: Path) -> None:
@@ -50,7 +50,7 @@ card 1: USB [Jabra SPEAK 510 USB], device 0: USB Audio [USB Audio]
         stderr = ""
         returncode = 0
 
-    monkeypatch.setattr("kosmo_desk_voice.audio._run", lambda cmd, timeout=10.0: Result())
+    monkeypatch.setattr("deskbot.audio._run", lambda cmd, timeout=10.0: Result())
     devices = list_devices("capture")
     assert devices[1]["id"] == "plughw:1,0"
     assert devices[1]["usb"] == "1"

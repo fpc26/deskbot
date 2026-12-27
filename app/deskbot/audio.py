@@ -14,7 +14,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from kosmo_desk_voice.wavutil import apply_volume, read_wav, rms_int16, wav_duration_seconds, write_wav
+from deskbot.wavutil import apply_volume, read_wav, rms_int16, wav_duration_seconds, write_wav
 
 SAMPLE_RATE = 16000
 CHANNELS = 1
@@ -112,7 +112,7 @@ def record_until_silence(
         except subprocess.TimeoutExpired:
             proc.terminate()
     pcm = b"".join(frames)
-    target = out_path or Path("/tmp/kosmo_desk_capture.wav")
+    target = out_path or Path("/tmp/deskbot_desk_capture.wav")
     return write_wav(target, pcm, SAMPLE_RATE, CHANNELS)
 
 
