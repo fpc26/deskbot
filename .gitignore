@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+data/*
+!data/.gitkeep
+kosmo-desk-voice/data/*
+!kosmo-desk-voice/data/.gitkeep
+*.egg-info/
+.coverage
+dist/
+build/
+.env
+*.wav
+!tests/fixtures/*.wav

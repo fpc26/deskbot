@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kosmo Desk Voice</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Kosmo Desk Voice</h1>
+      <p class="tag">Local speech on this device. Only text goes to the brain.</p>
+    </header>
+
+    <section id="gate" class="card hidden">
+      <h2 id="gate-title">Sign in</h2>
+      <p id="gate-help">Enter the settings password for this device.</p>
+      <label>Password <input id="password" type="password" autocomplete="current-password" /></label>
+      <button id="gate-btn" type="button">Continue</button>
+      <p id="gate-error" class="error"></p>
+    </section>
+
+    <section id="app" class="hidden">
+      <div class="card talk-card">
+        <p id="status-line">Idle</p>
+        <button id="talk" type="button">Push to talk</button>
+        <p class="hint">Wake listening uses the phrase in settings. Speech stays on this device.</p>
+      </div>
+
+      <div class="card">
+        <h2>Brain</h2>
+        <label>Mode
+          <select id="brain">
+            <option value="openai">OpenAI-compatible endpoint</option>
+            <option value="webhook">Webhook</option>
+          </select>
+        </label>
+        <div id="openai-fields">
+          <label>Base URL <input id="openai_base_url" type="url" /></label>
+          <label>Model <input id="openai_model" type="text" /></label>
+          <label>API key <input id="openai_api_key" type="password" placeholder="unchanged" /></label>
+          <p class="hint" id="key-mask"></p>
+          <label class="check"><input id="clear_openai_api_key" type="checkbox" /> Clear stored API key</label>
+        </div>
+        <div id="webhook-fields">
+          <label>Webhook URL <input id="webhook_url" type="url" /></label>
+          <label>Secret header name <input id="webhook_header_name" type="text" /></label>
+          <label>Shared secret <input id="webhook_secret" type="password" placeholder="unchanged" /></label>
+          <p class="hint" id="webhook-mask"></p>
+          <label class="check"><input id="clear_webhook_secret" type="checkbox" /> Clear stored webhook secret</label>
+        </div>
+        <label>System prompt <textarea id="system_prompt" rows="3"></textarea></label>
+      </div>
+
+      <div class="card">
+        <h2>Listen and audio</h2>
+        <label class="check"><input id="wake_enabled" type="checkbox" /> Enable wake phrase</label>
+        <label>Wake phrase <input id="wake_phrase" type="text" /></label>
+        <label>Microphone
+          <select id="capture_device"></select>
+        </label>
+        <label>Speaker
+          <select id="playback_device"></select>
+        </label>
+        <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
+        <div class="row">
+          <button id="test-mic" type="button">Test mic</button>
+          <button id="test-speaker" type="button">Test speaker</button>
+        </div>
+        <p class="hint">Test mic records 3 seconds and plays it back. Test speaker uses Piper.</p>
+      </div>
+
+      <div class="card">
+        <button id="save" type="button">Save settings</button>
+        <p id="save-msg" class="hint"></p>
+      </div>
+
+      <div class="card">
+        <h2>Recent exchanges</h2>
+        <ol id="transcript"></ol>
+      </div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

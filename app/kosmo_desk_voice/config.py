@@ -1,0 +1,187 @@
+"""Settings and secrets stored under DATA_DIR. Secrets are never logged."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are Kosmo, a desk voice assistant. Reply in one or two short spoken "
+    "sentences. Do not use markdown, lists, or emoji."
+)
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "brain": "openai",
+    "openai_base_url": "https://api.x.ai/v1",
+    "openai_model": "",
+    "webhook_url": "",
+    "webhook_header_name": "X-Kosmo-Secret",
+    "system_prompt": DEFAULT_SYSTEM_PROMPT,
+    "wake_enabled": True,
+    "wake_phrase": "hey kosmo",
+    "capture_device": "",
+    "playback_device": "",
+    "volume": 80,
+}
+
+SECRET_KEYS = ("openai_api_key", "webhook_secret")
+SETTINGS_FILE = "settings.json"
+SECRETS_FILE = "secrets.json"
+AUTH_FILE = "auth.json"
+TRANSCRIPT_FILE = "transcript.json"
+MAX_TRANSCRIPT = 12
+
+
+def data_dir() -> Path:
+    path = Path(os.environ.get("DATA_DIR", "/data"))
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _read_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return deepcopy(default)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return deepcopy(default)
+
+
+def _write_json(path: Path, payload: Any, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name, dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2)
+            handle.write("\n")
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def load_settings(root: Path | None = None) -> dict[str, Any]:
+    root = root or data_dir()
+    stored = _read_json(root / SETTINGS_FILE, {})
+    settings = deepcopy(DEFAULT_SETTINGS)
+    if isinstance(stored, dict):
+        for key, value in stored.items():
+            if key in DEFAULT_SETTINGS:
+                settings[key] = value
+    settings["volume"] = _clamp_volume(settings.get("volume", 80))
+    settings["wake_phrase"] = str(settings.get("wake_phrase") or "hey kosmo").strip() or "hey kosmo"
+    if settings.get("brain") not in ("openai", "webhook"):
+        settings["brain"] = "openai"
+    return settings
+
+
+def save_settings(settings: dict[str, Any], root: Path | None = None) -> dict[str, Any]:
+    root = root or data_dir()
+    cleaned = load_settings(root)
+    for key in DEFAULT_SETTINGS:
+        if key in settings:
+            cleaned[key] = settings[key]
+    cleaned["volume"] = _clamp_volume(cleaned.get("volume", 80))
+    cleaned["wake_enabled"] = bool(cleaned.get("wake_enabled"))
+    cleaned["wake_phrase"] = str(cleaned.get("wake_phrase") or "hey kosmo").strip() or "hey kosmo"
+    cleaned["openai_base_url"] = str(cleaned.get("openai_base_url") or "").rstrip("/")
+    cleaned["openai_model"] = str(cleaned.get("openai_model") or "").strip()
+    cleaned["webhook_url"] = str(cleaned.get("webhook_url") or "").strip()
+    cleaned["webhook_header_name"] = (
+        str(cleaned.get("webhook_header_name") or "X-Kosmo-Secret").strip() or "X-Kosmo-Secret"
+    )
+    cleaned["capture_device"] = str(cleaned.get("capture_device") or "").strip()
+    cleaned["playback_device"] = str(cleaned.get("playback_device") or "").strip()
+    cleaned["system_prompt"] = str(cleaned.get("system_prompt") or DEFAULT_SYSTEM_PROMPT).strip()
+    if cleaned.get("brain") not in ("openai", "webhook"):
+        cleaned["brain"] = "openai"
+    _write_json(root / SETTINGS_FILE, cleaned, mode=0o644)
+    return cleaned
+
+
+def load_secrets(root: Path | None = None) -> dict[str, str]:
+    root = root or data_dir()
+    stored = _read_json(root / SECRETS_FILE, {})
+    secrets = {key: "" for key in SECRET_KEYS}
+    if isinstance(stored, dict):
+        for key in SECRET_KEYS:
+            value = stored.get(key, "")
+            secrets[key] = value if isinstance(value, str) else ""
+    return secrets
+
+
+def save_secrets(updates: dict[str, Any], root: Path | None = None) -> dict[str, str]:
+    """Update secrets. Empty string keeps the existing value; None clears it."""
+    root = root or data_dir()
+    current = load_secrets(root)
+    for key in SECRET_KEYS:
+        if key not in updates:
+            continue
+        value = updates[key]
+        if value is None:
+            current[key] = ""
+        elif isinstance(value, str) and value != "":
+            current[key] = value
+    _write_json(root / SECRETS_FILE, current, mode=0o600)
+    return current
+
+
+def mask_secret(value: str) -> str:
+    if not value:
+        return ""
+    if len(value) <= 4:
+        return "••••"
+    return "••••" + value[-4:]
+
+
+def public_settings(root: Path | None = None) -> dict[str, Any]:
+    root = root or data_dir()
+    settings = load_settings(root)
+    secrets = load_secrets(root)
+    settings["openai_api_key_set"] = bool(secrets["openai_api_key"])
+    settings["openai_api_key_masked"] = mask_secret(secrets["openai_api_key"])
+    settings["webhook_secret_set"] = bool(secrets["webhook_secret"])
+    settings["webhook_secret_masked"] = mask_secret(secrets["webhook_secret"])
+    return settings
+
+
+def load_transcript(root: Path | None = None) -> list[dict[str, str]]:
+    root = root or data_dir()
+    stored = _read_json(root / TRANSCRIPT_FILE, [])
+    if not isinstance(stored, list):
+        return []
+    cleaned: list[dict[str, str]] = []
+    for item in stored[-MAX_TRANSCRIPT:]:
+        if isinstance(item, dict):
+            cleaned.append(
+                {
+                    "user": str(item.get("user", "")),
+                    "assistant": str(item.get("assistant", "")),
+                }
+            )
+    return cleaned
+
+
+def append_transcript(user: str, assistant: str, root: Path | None = None) -> list[dict[str, str]]:
+    root = root or data_dir()
+    items = load_transcript(root)
+    items.append({"user": user, "assistant": assistant})
+    items = items[-MAX_TRANSCRIPT:]
+    _write_json(root / TRANSCRIPT_FILE, items, mode=0o644)
+    return items
+
+
+def _clamp_volume(value: Any) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = 80
+    return max(0, min(100, number))

@@ -1,0 +1,14 @@
+services:
+  server:
+    image: ghcr.io/fpc26/kosmo-desk-voice:0.1.0
+    restart: "no"
+    user: "1000:1000"
+    ports:
+      - "8747:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      DATA_DIR: /data
+      AUTH_MODE: standalone
+      PORT: "8080"
+      TEST_MODE: "1"
