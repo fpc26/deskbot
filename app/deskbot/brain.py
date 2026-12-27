@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 from typing import Any
 
 import httpx
 
+from deskbot.config import DEFAULT_HMAC_HEADER, DEFAULT_WEBHOOK_HEADER
+from deskbot.routing import (
+    BOT_EMPTY_REPLY,
+    BOT_MISSING_REPLY,
+    BOT_SENT_REPLY,
+    match_bot_command,
+)
+
 DEFAULT_TIMEOUT = 45.0
+WEBHOOK_TIMEOUT = 15.0
 MAX_REPLY_CHARS = 600
 
 
@@ -26,10 +37,31 @@ def ask_brain(
         raise BrainError("Nothing to send to the brain")
     brain = settings.get("brain") or "openai"
     if brain == "webhook":
-        reply = _ask_webhook(prompt, settings, secrets, client)
+        reply = _ask_webhook(prompt, settings, secrets, client, speak_reply=True)
     else:
         reply = _ask_openai(prompt, settings, secrets, client)
     return _trim_reply(reply)
+
+
+def handle_utterance(
+    text: str,
+    settings: dict[str, Any],
+    secrets: dict[str, str],
+    client: httpx.Client | None = None,
+) -> str:
+    """Send bot-prefixed speech to the webhook; everything else to the chat model."""
+    prompt = (text or "").strip()
+    if not prompt:
+        raise BrainError("Nothing to send to the brain")
+    bot_text = match_bot_command(prompt, settings)
+    if bot_text is None:
+        return ask_brain(prompt, settings, secrets, client)
+    if bot_text == "":
+        return BOT_EMPTY_REPLY
+    if not str(settings.get("webhook_url") or "").strip():
+        return BOT_MISSING_REPLY
+    _ask_webhook(bot_text, settings, secrets, client, speak_reply=False)
+    return BOT_SENT_REPLY
 
 
 def _ask_openai(
@@ -73,30 +105,54 @@ def _ask_webhook(
     settings: dict[str, Any],
     secrets: dict[str, str],
     client: httpx.Client | None,
+    speak_reply: bool,
 ) -> str:
     url = str(settings.get("webhook_url") or "").strip()
     if not url:
         raise BrainError("Webhook URL is empty")
+    payload = {"text": text}
+    body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     headers = {"Content-Type": "application/json"}
-    secret = secrets.get("webhook_secret") or ""
-    header_name = str(settings.get("webhook_header_name") or "X-Deskbot-Secret")
-    if secret:
-        headers[header_name] = secret
-    response = _post_raw(url, {"text": text}, headers, client)
-    body = response.text.strip()
-    if not body:
+    _apply_webhook_auth(headers, body, settings, secrets)
+    response = _post_raw(url, body, headers, client, timeout=WEBHOOK_TIMEOUT)
+    if not speak_reply:
+        return BOT_SENT_REPLY
+    raw = response.text.strip()
+    if not raw:
         raise BrainError("Webhook returned an empty reply")
     content_type = response.headers.get("content-type", "")
-    if "json" in content_type or body.startswith("{") or body.startswith("["):
+    if "json" in content_type or raw.startswith("{") or raw.startswith("["):
         try:
-            parsed = json.loads(body)
+            parsed = json.loads(raw)
         except json.JSONDecodeError:
-            return body
+            return raw
         extracted = _extract_text(parsed)
         if extracted:
             return extracted
         raise BrainError("Webhook JSON did not contain speakable text")
-    return body
+    return raw
+
+
+def _apply_webhook_auth(
+    headers: dict[str, str],
+    body: bytes,
+    settings: dict[str, Any],
+    secrets: dict[str, str],
+) -> None:
+    secret = secrets.get("webhook_secret") or ""
+    if not secret:
+        return
+    mode = str(settings.get("webhook_auth_mode") or "header").strip().lower()
+    if mode == "hmac":
+        digest = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+        headers[DEFAULT_HMAC_HEADER] = f"sha256={digest}"
+        return
+    header_name = str(settings.get("webhook_header_name") or DEFAULT_WEBHOOK_HEADER).strip()
+    header_name = header_name or DEFAULT_WEBHOOK_HEADER
+    value = secret
+    if header_name.lower() == "authorization" and not secret.lower().startswith("bearer "):
+        value = f"Bearer {secret}"
+    headers[header_name] = value
 
 
 def _extract_text(parsed: Any) -> str:
@@ -116,7 +172,8 @@ def _post_json(
     headers: dict[str, str],
     client: httpx.Client | None,
 ) -> dict[str, Any]:
-    response = _post_raw(url, payload, headers, client)
+    body = json.dumps(payload).encode("utf-8")
+    response = _post_raw(url, body, headers, client)
     try:
         data = response.json()
     except json.JSONDecodeError as exc:
@@ -128,14 +185,15 @@ def _post_json(
 
 def _post_raw(
     url: str,
-    payload: dict[str, Any],
+    body: bytes,
     headers: dict[str, str],
     client: httpx.Client | None,
+    timeout: float = DEFAULT_TIMEOUT,
 ) -> httpx.Response:
     own_client = client is None
-    http = client or httpx.Client(timeout=DEFAULT_TIMEOUT)
+    http = client or httpx.Client(timeout=timeout)
     try:
-        response = http.post(url, json=payload, headers=headers)
+        response = http.post(url, content=body, headers=headers)
     except httpx.HTTPError as exc:
         raise BrainError(f"Brain request failed: {exc}") from exc
     finally:

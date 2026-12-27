@@ -14,12 +14,19 @@ DEFAULT_SYSTEM_PROMPT = (
     "sentences. Do not use markdown, lists, or emoji."
 )
 
+DEFAULT_MODEL = "grok-4.20-non-reasoning"
+DEFAULT_BOT_NAME = "my bot"
+DEFAULT_WEBHOOK_HEADER = "Authorization"
+DEFAULT_HMAC_HEADER = "X-Deskbot-Signature"
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     "brain": "openai",
     "openai_base_url": "https://api.x.ai/v1",
-    "openai_model": "",
+    "openai_model": DEFAULT_MODEL,
     "webhook_url": "",
-    "webhook_header_name": "X-Deskbot-Secret",
+    "webhook_header_name": DEFAULT_WEBHOOK_HEADER,
+    "webhook_auth_mode": "header",
+    "bot_name": DEFAULT_BOT_NAME,
     "system_prompt": DEFAULT_SYSTEM_PROMPT,
     "wake_enabled": True,
     "wake_phrase": "hey deskbot",
@@ -78,8 +85,14 @@ def load_settings(root: Path | None = None) -> dict[str, Any]:
                 settings[key] = value
     settings["volume"] = _clamp_volume(settings.get("volume", 80))
     settings["wake_phrase"] = str(settings.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
+    settings["openai_model"] = str(settings.get("openai_model") or "").strip() or DEFAULT_MODEL
+    settings["bot_name"] = str(settings.get("bot_name") or DEFAULT_BOT_NAME).strip() or DEFAULT_BOT_NAME
     if settings.get("brain") not in ("openai", "webhook"):
         settings["brain"] = "openai"
+    if settings.get("webhook_auth_mode") not in ("header", "hmac"):
+        settings["webhook_auth_mode"] = "header"
+    header = str(settings.get("webhook_header_name") or DEFAULT_WEBHOOK_HEADER).strip()
+    settings["webhook_header_name"] = header or DEFAULT_WEBHOOK_HEADER
     return settings
 
 
@@ -93,11 +106,15 @@ def save_settings(settings: dict[str, Any], root: Path | None = None) -> dict[st
     cleaned["wake_enabled"] = bool(cleaned.get("wake_enabled"))
     cleaned["wake_phrase"] = str(cleaned.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
     cleaned["openai_base_url"] = str(cleaned.get("openai_base_url") or "").rstrip("/")
-    cleaned["openai_model"] = str(cleaned.get("openai_model") or "").strip()
+    cleaned["openai_model"] = str(cleaned.get("openai_model") or "").strip() or DEFAULT_MODEL
     cleaned["webhook_url"] = str(cleaned.get("webhook_url") or "").strip()
     cleaned["webhook_header_name"] = (
-        str(cleaned.get("webhook_header_name") or "X-Deskbot-Secret").strip() or "X-Deskbot-Secret"
+        str(cleaned.get("webhook_header_name") or DEFAULT_WEBHOOK_HEADER).strip()
+        or DEFAULT_WEBHOOK_HEADER
     )
+    mode = str(cleaned.get("webhook_auth_mode") or "header").strip().lower()
+    cleaned["webhook_auth_mode"] = mode if mode in ("header", "hmac") else "header"
+    cleaned["bot_name"] = str(cleaned.get("bot_name") or DEFAULT_BOT_NAME).strip() or DEFAULT_BOT_NAME
     cleaned["capture_device"] = str(cleaned.get("capture_device") or "").strip()
     cleaned["playback_device"] = str(cleaned.get("playback_device") or "").strip()
     cleaned["system_prompt"] = str(cleaned.get("system_prompt") or DEFAULT_SYSTEM_PROMPT).strip()
@@ -134,22 +151,14 @@ def save_secrets(updates: dict[str, Any], root: Path | None = None) -> dict[str,
     return current
 
 
-def mask_secret(value: str) -> str:
-    if not value:
-        return ""
-    if len(value) <= 4:
-        return "••••"
-    return "••••" + value[-4:]
-
-
 def public_settings(root: Path | None = None) -> dict[str, Any]:
+    """Settings safe for the UI. Stored secrets are never included, even masked."""
     root = root or data_dir()
     settings = load_settings(root)
     secrets = load_secrets(root)
     settings["openai_api_key_set"] = bool(secrets["openai_api_key"])
-    settings["openai_api_key_masked"] = mask_secret(secrets["openai_api_key"])
     settings["webhook_secret_set"] = bool(secrets["webhook_secret"])
-    settings["webhook_secret_masked"] = mask_secret(secrets["webhook_secret"])
+    settings["bot_connected"] = bool(settings.get("webhook_url"))
     return settings
 
 

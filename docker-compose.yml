@@ -1,6 +1,6 @@
 services:
   server:
-    image: ghcr.io/fpc26/deskbot:0.1.0
+    image: ghcr.io/fpc26/deskbot:0.2.0
     restart: unless-stopped
     user: "1000:1000"
     group_add:
@@ -16,6 +16,7 @@ services:
       DATA_DIR: /data
       AUTH_MODE: standalone
       PORT: "8080"
+      SETUP_PORT: "8747"
       CAPTURE_DEVICE: ${CAPTURE_DEVICE:-}
       PLAYBACK_DEVICE: ${PLAYBACK_DEVICE:-}
     mem_limit: 1g

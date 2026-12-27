@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from deskbot import audio
 from deskbot.auth import (
     auth_mode,
+    clear_password,
     create_session,
     password_is_set,
     session_valid,
@@ -21,10 +22,18 @@ from deskbot.auth import (
     verify_password,
 )
 from deskbot.config import public_settings, save_secrets, save_settings
-from deskbot.pipeline import pipeline
+from deskbot.paste import PasteError, parse_bot_paste
+from deskbot.pipeline import READY_PHRASE, pipeline
+from deskbot.setupinfo import print_setup_banner, qr_svg, request_setup_url, setup_url
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 COOKIE = "deskbot_session"
+
+BOT_CONNECT_MESSAGE = (
+    "Please create a webhook routine named Deskbot. Treat each incoming JSON "
+    '{"text": ...} as a request from my desk device, do it, and reply to me in '
+    "this chat. Then send me the webhook URL and the secret or header it requires."
+)
 
 app = FastAPI(title="Deskbot", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -32,6 +41,14 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 class PasswordBody(BaseModel):
     password: str = Field(min_length=8, max_length=200)
+
+
+class KeyBody(BaseModel):
+    openai_api_key: str = Field(min_length=8, max_length=400)
+
+
+class BotPasteBody(BaseModel):
+    paste: str = Field(min_length=8, max_length=8000)
 
 
 class SettingsBody(BaseModel):
@@ -42,6 +59,8 @@ class SettingsBody(BaseModel):
     webhook_url: str | None = None
     webhook_header_name: str | None = None
     webhook_secret: str | None = None
+    webhook_auth_mode: str | None = None
+    bot_name: str | None = None
     system_prompt: str | None = None
     wake_enabled: bool | None = None
     wake_phrase: str | None = None
@@ -63,6 +82,7 @@ def _startup() -> None:
         probe.unlink()
     except OSError as exc:
         raise RuntimeError(f"DATA_DIR {root} is not writable by uid 1000: {exc}") from exc
+    print_setup_banner(setup_url())
     pipeline.start()
 
 
@@ -81,22 +101,54 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/setup-qr.svg")
+def setup_qr(request: Request) -> Response:
+    url = request_setup_url({key.lower(): value for key, value in request.headers.items()})
+    return Response(content=qr_svg(url), media_type="image/svg+xml")
+
+
+@app.get("/api/setup-info")
+def setup_info(request: Request) -> dict[str, str]:
+    url = request_setup_url({key.lower(): value for key, value in request.headers.items()})
+    return {
+        "setup_url": url,
+        "bot_connect_message": BOT_CONNECT_MESSAGE,
+    }
+
+
 @app.get("/api/session")
 def session_state(request: Request) -> dict[str, Any]:
     mode = auth_mode()
+    settings = public_settings()
     if mode == "umbrel":
-        return {"auth_mode": mode, "needs_setup": False, "authenticated": True}
-    needs_setup = not password_is_set()
-    authed = (not needs_setup) and session_valid(request.cookies.get(COOKIE))
-    return {"auth_mode": mode, "needs_setup": needs_setup, "authenticated": authed}
+        return {
+            "auth_mode": mode,
+            "needs_setup": False,
+            "needs_password": False,
+            "authenticated": True,
+            "key_set": settings["openai_api_key_set"],
+            "bot_connected": settings["bot_connected"],
+        }
+    needs_password = password_is_set()
+    authed = (not needs_password) or session_valid(request.cookies.get(COOKIE))
+    return {
+        "auth_mode": mode,
+        "needs_setup": False,
+        "needs_password": needs_password and not authed,
+        "authenticated": authed,
+        "key_set": bool(settings["openai_api_key_set"]) if authed else False,
+        "bot_connected": bool(settings["bot_connected"]) if authed else False,
+        "password_set": needs_password,
+    }
 
 
 @app.post("/api/setup")
-def setup(body: PasswordBody, response: Response) -> dict[str, bool]:
+@app.post("/api/password")
+def setup(body: PasswordBody, request: Request, response: Response) -> dict[str, bool]:
     if auth_mode() != "standalone":
-        raise HTTPException(400, "Setup is only used in standalone mode")
+        raise HTTPException(400, "A settings password is only used in standalone mode")
     if password_is_set():
-        raise HTTPException(400, "Password already set")
+        _require_auth(request)
     try:
         set_password(body.password)
     except ValueError as exc:
@@ -111,11 +163,20 @@ def login(body: PasswordBody, response: Response) -> dict[str, bool]:
     if auth_mode() != "standalone":
         return {"ok": True}
     if not password_is_set():
-        raise HTTPException(400, "Set a password first")
+        return {"ok": True}
     if not verify_password(body.password):
         raise HTTPException(401, "Wrong password")
     token = create_session()
     response.set_cookie(COOKIE, token, httponly=True, samesite="lax")
+    return {"ok": True}
+
+
+@app.post("/api/password/clear")
+def password_clear(request: Request) -> dict[str, bool]:
+    _require_auth(request)
+    if auth_mode() != "standalone":
+        raise HTTPException(400, "A settings password is only used in standalone mode")
+    clear_password()
     return {"ok": True}
 
 
@@ -128,6 +189,44 @@ def status(request: Request) -> dict[str, Any]:
 @app.get("/api/settings")
 def get_settings(request: Request) -> dict[str, Any]:
     _require_auth(request)
+    return public_settings()
+
+
+@app.post("/api/setup-key")
+def setup_key(body: KeyBody, request: Request) -> dict[str, Any]:
+    _require_auth(request)
+    key = body.openai_api_key.strip()
+    if not key:
+        raise HTTPException(400, "Paste your xAI API key")
+    save_secrets({"openai_api_key": key})
+    save_settings({"brain": "openai", "openai_base_url": "https://api.x.ai/v1"})
+    spoken = False
+    try:
+        pipeline.speak_text(READY_PHRASE)
+        spoken = True
+    except Exception:
+        spoken = False
+    payload = public_settings()
+    payload["spoken"] = spoken
+    return payload
+
+
+@app.post("/api/connect-bot")
+def connect_bot(body: BotPasteBody, request: Request) -> dict[str, Any]:
+    _require_auth(request)
+    try:
+        parsed = parse_bot_paste(body.paste)
+    except PasteError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    save_settings(
+        {
+            "webhook_url": parsed["webhook_url"],
+            "webhook_header_name": parsed["webhook_header_name"],
+            "webhook_auth_mode": parsed["webhook_auth_mode"],
+        }
+    )
+    if parsed.get("webhook_secret"):
+        save_secrets({"webhook_secret": parsed["webhook_secret"]})
     return public_settings()
 
 
@@ -204,7 +303,7 @@ def _require_auth(request: Request) -> None:
     if auth_mode() == "umbrel":
         return
     if not password_is_set():
-        raise HTTPException(401, "Set a password first")
+        return
     if not session_valid(request.cookies.get(COOKIE)):
         raise HTTPException(401, "Login required")
 

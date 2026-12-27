@@ -16,6 +16,7 @@ body {
 main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
 h1, h2 { margin: 0 0 8px; }
 .tag, .hint { color: var(--muted); }
+a { color: var(--accent); }
 .card {
   background: var(--card);
   border-radius: 16px;
@@ -37,6 +38,10 @@ button {
   font-weight: 700;
   cursor: pointer;
 }
+button.secondary {
+  background: #31483a;
+  color: var(--ink);
+}
 .talk-card button { font-size: 1.2rem; padding: 16px; }
 .row { display: flex; gap: 8px; }
 .row button { width: 50%; }
@@ -44,5 +49,14 @@ button {
 .check input { width: auto; margin: 0; }
 .hidden { display: none; }
 .error { color: var(--danger); }
+.qr-card { text-align: center; }
+#setup-qr {
+  width: 196px;
+  height: 196px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px;
+}
 #transcript { padding-left: 18px; }
 #transcript li { margin: 8px 0; }
+#more { margin-top: 12px; }

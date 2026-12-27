@@ -6,7 +6,7 @@ set -euo pipefail
 
 INSTALL_DIR="${INSTALL_DIR:-/opt/deskbot}"
 REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/fpc26/deskbot/main}"
-IMAGE="${IMAGE:-ghcr.io/fpc26/deskbot:0.1.0}"
+IMAGE="${IMAGE:-ghcr.io/fpc26/deskbot:0.2.0}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Run as root: sudo $0" >&2
@@ -76,7 +76,23 @@ sed -i "s|image: ghcr.io/fpc26/deskbot:.*|image: ${IMAGE}|" "${INSTALL_DIR}/dock
 systemctl daemon-reload
 systemctl enable --now deskbot.service
 
+SETUP_IP="$(hostname -I | awk '{print $1}')"
+SETUP_URL="http://${SETUP_IP}:8747"
+
 echo
 echo "Deskbot is installed."
-echo "Open http://$(hostname -I | awk '{print $1}'):8747 and set a settings password."
+echo "Open ${SETUP_URL} and paste your xAI API key."
 echo "USB audio is passed through /dev/snd. If capture fails, stop other apps using the speakerphone."
+echo
+for _ in $(seq 1 20); do
+  if curl -fsS "http://127.0.0.1:8747/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+if docker compose -f "${INSTALL_DIR}/docker-compose.yml" exec -T server \
+  python -c "from deskbot.setupinfo import print_setup_banner; print_setup_banner('${SETUP_URL}')"; then
+  :
+else
+  echo "Setup URL: ${SETUP_URL}"
+fi

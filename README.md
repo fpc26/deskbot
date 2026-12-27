@@ -3,7 +3,7 @@
 Local-first desk voice assistant for a Raspberry Pi 4 with a USB speakerphone
 (mic + speaker in one device, such as a Jabra). Speech-to-text and
 text-to-speech stay on the device. Only the transcribed text is sent to the
-brain you choose.
+brain.
 
 The same container image runs in two ways:
 
@@ -21,8 +21,7 @@ owner decides the license.
 
 - Raspberry Pi 4 (4 GB is enough if other apps leave headroom) with a 64-bit OS
 - USB speakerphone plugged in
-- Network access for the brain (xAI's Grok API, another OpenAI-compatible
-  server, Grok Bot via webhook, or another webhook)
+- An xAI API key from [console.x.ai](https://console.x.ai)
 - For Umbrel: an Umbrel owner account
 
 ## Image names
@@ -31,38 +30,38 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.1.0
+ghcr.io/fpc26/deskbot:0.2.0
 ```
 
-Assumptions:
+## 3-step setup
 
-- GitHub owner is `fpc26`
-- GitHub repository name is `deskbot`
-- GitHub Actions publishes `linux/amd64` and `linux/arm64` to GHCR
-- After the first publish, make the GHCR package **public**, otherwise Umbrel
-  and a fresh Pi cannot pull it
+1. **Install** Deskbot (Umbrel or the standalone script below).
+2. **Open** the setup page. Scan the QR code on the page, in the install
+   output, or in the container logs. Then paste your xAI API key. Get a key at
+   [https://console.x.ai](https://console.x.ai).
+3. **Talk.** Say `hey deskbot`, or press Push to talk. Optional: tap
+   **Connect my Grok Bot**, copy the message into the bot chat, and paste the
+   bot's reply back.
+
+Wake phrase, microphone, speaker, and volume start on automatic presets. The
+saved API key is never shown again in the UI.
+
+Default chat model: `grok-4.20-non-reasoning` (xAI's fast, lower-cost
+non-reasoning chat model). Change it under **More** if you want.
 
 ## Umbrel install
 
-1. Confirm `ghcr.io/fpc26/deskbot:0.1.0` is public and multi-arch.
-2. On umbrelOS, open the App Store, click the three-dot menu, choose
-   **Community App Stores**, and paste the store URL:
+1. On umbrelOS, open the App Store, click the three-dot menu, choose
+   **Community App Stores**, and paste:
 
    ```text
    https://github.com/fpc26/deskbot
    ```
 
-3. Open the Deskbot store, install **Deskbot**, then open the app.
-   Umbrel's app proxy asks for the Umbrel login. There is no second app password.
-4. In settings:
-   - leave the brain on **OpenAI-compatible endpoint**
-   - keep base URL `https://api.x.ai/v1` for xAI's Grok API, or point it at a
-     local server such as `http://127.0.0.1:11434/v1`
-   - type the model name
-   - paste the API key if the endpoint needs one (Ollama usually does not)
-   - or switch the brain to **Webhook** and point it at a Grok Bot webhook or
-     any other URL that accepts `{"text":"..."}`
-   - save, then use **Test mic**, **Test speaker**, and **Push to talk**
+2. Open the Deskbot store and install **Deskbot**. If 0.1.0 is already
+   installed, use the app's **Update** button after this version is published.
+3. Open Deskbot. Umbrel's app proxy asks for the Umbrel login. There is no
+   second app password. Paste the xAI API key and start talking.
 
 The Umbrel package mounts `${APP_DATA_DIR}/data` at `/data`, passes `/dev/snd`
 through, and puts the UI behind `app_proxy` (`APP_HOST=deskbot-voice_server_1`,
@@ -85,46 +84,71 @@ sudo ./install.sh
 
 The script installs Docker if needed, copies the standalone Compose stack to
 `/opt/deskbot`, detects the first USB capture/playback device, pulls the same
-image the Umbrel package uses, and enables `deskbot.service` so the stack
-starts on boot.
+image the Umbrel package uses, enables `deskbot.service`, and prints the setup
+URL plus a QR code.
 
-Open `http://<pi-ip>:8747`. The first visit asks you to set a settings password
-(at least 8 characters). The password is stored hashed in the data directory.
+To update a standalone install to this version:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fpc26/deskbot/main/install.sh | sudo bash
+```
+
+Open the printed URL. Standalone mode does **not** ask for a password on first
+run. An optional settings password is under **More**.
 
 Standalone Compose has no Umbrel variables and no `app_proxy`. It publishes
 port 8747 and keeps state in `./data`.
 
 ## How to talk to it
 
-- **Push to talk** on the settings page records from the USB mic until you stop
-  speaking, then answers out the USB speaker.
+- **Push to talk** records from the USB mic until you stop speaking, then
+  answers out the USB speaker.
 - **Wake phrase** (default `hey deskbot`) uses on-device Vosk keyword spotting.
-  Change the phrase in settings. openWakeWord pretrained models are not used.
-- **Test mic** records 3 seconds and plays the clip back.
-- **Test speaker** makes Piper say a short sentence.
+  openWakeWord pretrained models are not used.
+- After the key is saved, the device speaks a short confirmation.
 
-Leave the device dropdowns on **Auto** to pick the first USB ALSA device. Override
-them if the Pi has more than one USB sound card.
+Say a normal question to talk to the xAI model. To send work to your Grok Bot,
+start with `tell my bot`, `ask my bot`, or `tell <bot name>` (default bot name
+`my bot`). Deskbot posts the rest to the webhook and says
+`Sent to your bot. It'll reply on your phone.`
 
-## Brains
+## Connect my Grok Bot
 
-**OpenAI-compatible chat**
+1. Tap **Connect my Grok Bot** and copy the message.
+2. Paste that message into your Grok Bot chat.
+3. Paste whatever the bot sends back into the one field. A URL alone is enough
+   if there is no secret. A URL plus secret, an `Authorization: Bearer …` line,
+   or a JSON/block containing both also works.
 
-- Base URL, optional API key, editable model name
-- Default base URL: `https://api.x.ai/v1` (xAI's Grok API)
-- Works with a local Ollama server, for example `http://127.0.0.1:11434/v1`
-  and an empty key
+Grok Bot webhook routines expect `Authorization: Bearer <key>`. That is the
+default header. The parser also accepts a custom header name.
 
-**Webhook**
+**HMAC mode.** If the paste mentions HMAC, SHA-256, or a signature, Deskbot
+stores the secret and later signs each POST body with
+`X-Deskbot-Signature: sha256=<hex>`, where the hex is HMAC-SHA256 of the exact
+JSON body using the shared secret. You can also switch **Webhook auth** to HMAC
+under **More**.
 
-- `POST` JSON `{"text":"..."}` to your URL
-- Optional shared-secret header (default name `X-Deskbot-Secret`)
-- Works with a Grok Bot webhook or any other service that returns speakable text
-- The app speaks the response text, or a JSON field named `text`, `reply`,
-  `message`, `response`, `output`, or `content`
+The webhook POST body is `{"text":"..."}`. Deskbot does not speak the webhook
+HTTP response for bot requests; the bot replies in its own chat.
 
-The API key and webhook secret are stored in `DATA_DIR`, never logged, and shown
-masked in the UI.
+## More
+
+Hidden under **More**:
+
+- brain endpoint and model
+- system prompt
+- wake phrase
+- audio devices and volume
+- optional settings password (standalone only)
+- clear the stored API key or webhook secret
+- bot name, webhook URL, header, and HMAC mode
+
+Leave the device dropdowns on **Auto** to pick the first USB ALSA device.
+
+A local OpenAI-compatible server such as Ollama still works under **More**:
+change the base URL, set the model, and leave the key empty if the server does
+not need one.
 
 ## How to test without the Pi
 
@@ -133,8 +157,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.1.0 .
-docker run --rm ghcr.io/fpc26/deskbot:0.1.0 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.2.0 .
+docker run --rm ghcr.io/fpc26/deskbot:0.2.0 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```
@@ -143,13 +167,6 @@ The smoke test feeds a WAV through Vosk, a mocked brain, and Piper, then checks
 that a WAV comes out. CI runs that path on amd64 and also starts the standalone
 Compose file in test mode (no USB audio device required).
 
-On the Pi, after install:
-
-1. Open settings and confirm the Jabra (or other USB device) is selected.
-2. Click **Test mic**, speak, and confirm you hear the playback.
-3. Click **Test speaker** and confirm Piper's sentence plays.
-4. Save a brain, then **Push to talk**.
-
 ## Third-party licenses
 
 | Component | License |
@@ -157,6 +174,7 @@ On the Pi, after install:
 | Vosk API and `vosk-model-small-en-us-0.15` | Apache 2.0 |
 | Piper engine (`rhasspy/piper` 2023.11.14-2 binary) | MIT |
 | Voice `en_US-kristin-medium` | Public domain dataset (LibriVox), trained from scratch |
+| segno (QR codes) | BSD |
 
 The kristin `MODEL_CARD` is copied into the image at
 `/opt/models/KRISTIN_MODEL_CARD`.
@@ -194,12 +212,3 @@ sensors, or displays. Wake spotting here is Vosk-only.
   `arecord -l`.
 - First image pull is a few hundred MB because the Vosk model, Piper binary,
   and kristin voice are baked in.
-- GHCR packages are private until you change visibility. Umbrel cannot pull a
-  private image.
-
-## Manual steps after this repo exists
-
-1. Let GitHub Actions build and push `ghcr.io/fpc26/deskbot:0.1.0`.
-2. Make that GHCR package public.
-3. Paste `https://github.com/fpc26/deskbot` into Umbrel Community App Stores.
-4. On the Pi, plug in the speakerphone and run the mic/speaker tests.

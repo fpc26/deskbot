@@ -13,67 +13,96 @@
       <p class="tag">Local speech on this device. Only text goes to the brain.</p>
     </header>
 
+    <section class="card qr-card">
+      <h2>Open this page</h2>
+      <img id="setup-qr" alt="QR code for the Deskbot setup page" />
+      <p class="hint" id="setup-url"></p>
+    </section>
+
     <section id="gate" class="card hidden">
-      <h2 id="gate-title">Sign in</h2>
-      <p id="gate-help">Enter the settings password for this device.</p>
+      <h2>Sign in</h2>
+      <p>Enter the optional settings password for this device.</p>
       <label>Password <input id="password" type="password" autocomplete="current-password" /></label>
       <button id="gate-btn" type="button">Continue</button>
       <p id="gate-error" class="error"></p>
+    </section>
+
+    <section id="setup" class="card hidden">
+      <h2>Paste your xAI API key</h2>
+      <p class="hint">Get a key at <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a>. Wake phrase, microphone, speaker, and volume are already set.</p>
+      <label>Paste your xAI API key
+        <input id="setup-key" type="password" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="setup-save" type="button">Save and start</button>
+      <p id="setup-error" class="error"></p>
     </section>
 
     <section id="app" class="hidden">
       <div class="card talk-card">
         <p id="status-line">Idle</p>
         <button id="talk" type="button">Push to talk</button>
-        <p class="hint">Wake listening uses the phrase in settings. Speech stays on this device.</p>
+        <p class="hint">Say hey deskbot, or press the button. Speech stays on this device.</p>
       </div>
 
       <div class="card">
-        <h2>Brain</h2>
-        <label>Mode
-          <select id="brain">
-            <option value="openai">OpenAI-compatible endpoint</option>
-            <option value="webhook">Webhook</option>
-          </select>
+        <h2>Connect my Grok Bot</h2>
+        <p class="hint">Copy this message into your Grok Bot chat, then paste whatever the bot sends back.</p>
+        <textarea id="bot-message" rows="5" readonly></textarea>
+        <button id="copy-bot" type="button">Copy message</button>
+        <label>Paste the bot reply
+          <textarea id="bot-paste" rows="4" placeholder="URL, or URL plus secret"></textarea>
         </label>
-        <div id="openai-fields">
+        <button id="save-bot" type="button">Save bot connection</button>
+        <p id="bot-status" class="hint"></p>
+      </div>
+
+      <div class="card">
+        <button id="more-toggle" type="button" class="secondary">More</button>
+        <div id="more" class="hidden">
+          <h2>More</h2>
+          <label>Brain
+            <select id="brain">
+              <option value="openai">xAI / OpenAI-compatible</option>
+              <option value="webhook">Webhook only</option>
+            </select>
+          </label>
           <label>Base URL <input id="openai_base_url" type="url" /></label>
           <label>Model <input id="openai_model" type="text" /></label>
-          <label>API key <input id="openai_api_key" type="password" placeholder="unchanged" /></label>
-          <p class="hint" id="key-mask"></p>
+          <label>Replace API key <input id="openai_api_key" type="password" placeholder="leave blank to keep the saved key" autocomplete="off" /></label>
+          <p class="hint" id="key-status"></p>
           <label class="check"><input id="clear_openai_api_key" type="checkbox" /> Clear stored API key</label>
-        </div>
-        <div id="webhook-fields">
           <label>Webhook URL <input id="webhook_url" type="url" /></label>
           <label>Secret header name <input id="webhook_header_name" type="text" /></label>
-          <label>Shared secret <input id="webhook_secret" type="password" placeholder="unchanged" /></label>
-          <p class="hint" id="webhook-mask"></p>
+          <label>Webhook auth
+            <select id="webhook_auth_mode">
+              <option value="header">Shared secret header</option>
+              <option value="hmac">HMAC SHA-256 signature</option>
+            </select>
+          </label>
+          <label>Replace webhook secret <input id="webhook_secret" type="password" placeholder="leave blank to keep the saved secret" autocomplete="off" /></label>
+          <p class="hint" id="webhook-status"></p>
           <label class="check"><input id="clear_webhook_secret" type="checkbox" /> Clear stored webhook secret</label>
+          <label>Bot name <input id="bot_name" type="text" /></label>
+          <label>System prompt <textarea id="system_prompt" rows="3"></textarea></label>
+          <label class="check"><input id="wake_enabled" type="checkbox" /> Enable wake phrase</label>
+          <label>Wake phrase <input id="wake_phrase" type="text" /></label>
+          <label>Microphone <select id="capture_device"></select></label>
+          <label>Speaker <select id="playback_device"></select></label>
+          <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
+          <div class="row">
+            <button id="test-mic" type="button">Test mic</button>
+            <button id="test-speaker" type="button">Test speaker</button>
+          </div>
+          <div id="password-more" class="hidden">
+            <label>Optional settings password <input id="new-password" type="password" autocomplete="new-password" /></label>
+            <div class="row">
+              <button id="save-password" type="button">Save password</button>
+              <button id="clear-password" type="button" class="secondary">Remove password</button>
+            </div>
+          </div>
+          <button id="save" type="button">Save settings</button>
+          <p id="save-msg" class="hint"></p>
         </div>
-        <label>System prompt <textarea id="system_prompt" rows="3"></textarea></label>
-      </div>
-
-      <div class="card">
-        <h2>Listen and audio</h2>
-        <label class="check"><input id="wake_enabled" type="checkbox" /> Enable wake phrase</label>
-        <label>Wake phrase <input id="wake_phrase" type="text" /></label>
-        <label>Microphone
-          <select id="capture_device"></select>
-        </label>
-        <label>Speaker
-          <select id="playback_device"></select>
-        </label>
-        <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
-        <div class="row">
-          <button id="test-mic" type="button">Test mic</button>
-          <button id="test-speaker" type="button">Test speaker</button>
-        </div>
-        <p class="hint">Test mic records 3 seconds and plays it back. Test speaker uses Piper.</p>
-      </div>
-
-      <div class="card">
-        <button id="save" type="button">Save settings</button>
-        <p id="save-msg" class="hint"></p>
       </div>
 
       <div class="card">

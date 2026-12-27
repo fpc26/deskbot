@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from deskbot import audio, stt, tts
-from deskbot.brain import BrainError, ask_brain
+from deskbot.brain import BrainError, ask_brain, handle_utterance
 from deskbot.config import (
     append_transcript,
     load_secrets,
@@ -20,6 +20,7 @@ from deskbot.config import (
 from deskbot.wake import phrase_detected, strip_phrase
 
 TEST_PHRASE = "Testing the speaker. Deskbot is ready."
+READY_PHRASE = "Deskbot is ready. Say hey deskbot, then ask me anything."
 
 
 class VoicePipeline:
@@ -92,6 +93,18 @@ class VoicePipeline:
             self.status = "idle"
         return {"ok": True, "device": playback, "phrase": TEST_PHRASE}
 
+    def speak_text(self, phrase: str) -> dict[str, Any]:
+        settings = load_settings()
+        playback = audio.resolve_device(settings["playback_device"], "playback")
+        path = Path("/tmp/deskbot_desk_confirm.wav")
+        with self._lock:
+            self.status = "speaking"
+            tts.synthesize(phrase, path)
+            if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
+                audio.play_wav(path, playback, settings["volume"])
+            self.status = "idle" if self.status != "test" else "test"
+        return {"ok": True, "phrase": phrase}
+
     def request_ptt(self) -> None:
         self._ptt.set()
 
@@ -113,7 +126,7 @@ class VoicePipeline:
                 reply = "I didn't catch that."
             else:
                 self.status = "thinking"
-                reply = ask_brain(user_text, settings, secrets)
+                reply = handle_utterance(user_text, settings, secrets)
             self.status = "speaking"
             out = Path("/tmp/deskbot_desk_reply.wav")
             tts.synthesize(reply, out)

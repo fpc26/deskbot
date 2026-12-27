@@ -77,6 +77,12 @@ def clear_sessions(root: Path | None = None) -> None:
         _write_json(root / AUTH_FILE, record, mode=0o600)
 
 
+def clear_password(root: Path | None = None) -> None:
+    path = (root or data_dir()) / AUTH_FILE
+    if path.exists():
+        path.unlink()
+
+
 def _load_auth(root: Path | None = None) -> dict[str, Any]:
     stored = _read_json((root or data_dir()) / AUTH_FILE, {})
     return stored if isinstance(stored, dict) else {}

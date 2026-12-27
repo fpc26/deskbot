@@ -69,7 +69,7 @@ def test_webhook_posts_text_and_optional_secret() -> None:
     client = httpx.Client(transport=httpx.MockTransport(handler))
     reply = ask_brain(
         "lights",
-        _settings(brain="webhook"),
+        _settings(brain="webhook", webhook_header_name="X-Deskbot-Secret"),
         {"webhook_secret": "shared"},
         client,
     )

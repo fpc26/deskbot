@@ -6,7 +6,7 @@ name: Deskbot
 tagline: Local-first desk voice assistant for a USB speakerphone
 icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
 category: Productivity
-version: "0.1.0"
+version: "0.2.0"
 port: 8747
 description: >-
   Deskbot is a local-first desk assistant for a Raspberry Pi with a USB
@@ -14,10 +14,9 @@ description: >-
   transcribed text is sent to the brain you choose.
 
 
-  Open settings after install, pick a brain, and paste an API key if the endpoint
-  needs one. The default brain is an OpenAI-compatible chat endpoint. That can be
-  xAI's Grok API at https://api.x.ai/v1, or a local server such as Ollama. A
-  generic webhook brain is also available, including a Grok Bot webhook.
+  After install, open the app and paste an xAI API key for xAI's Grok API.
+  The default model is a fast chat model. Optional: connect a Grok Bot webhook
+  so "tell my bot" requests go to the bot.
 
 
   The app needs the host USB audio device. Plug in the speakerphone before you
@@ -32,7 +31,9 @@ repo: https://github.com/fpc26/deskbot
 support: https://github.com/fpc26/deskbot/issues
 gallery:
   - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
-releaseNotes: ""
+releaseNotes: >-
+  One-paste setup: save an xAI API key and Deskbot is ready. Connect a Grok Bot
+  with one paste. Extra options live under More.
 dependencies: []
 path: ""
 defaultUsername: ""

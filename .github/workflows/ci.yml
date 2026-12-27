@@ -20,9 +20,9 @@ jobs:
       - name: Unit tests
         run: pytest -q
       - name: Build image
-        run: docker build -t ghcr.io/fpc26/deskbot:0.1.0 .
+        run: docker build -t ghcr.io/fpc26/deskbot:0.2.0 .
       - name: Speech pipeline smoke test
-        run: docker run --rm ghcr.io/fpc26/deskbot:0.1.0 python -m deskbot.smoke
+        run: docker run --rm ghcr.io/fpc26/deskbot:0.2.0 python -m deskbot.smoke
       - name: Standalone compose smoke test
         run: |
           mkdir -p data
@@ -36,6 +36,8 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8747/health | grep -q ok
           curl -fsS http://127.0.0.1:8747/api/session | grep -q standalone
+          curl -fsS http://127.0.0.1:8747/api/session | grep -q '"authenticated": true'
+          curl -fsS http://127.0.0.1:8747/setup-qr.svg | grep -q "<svg"
           docker compose -f docker-compose.ci.yml down
 
   publish:
@@ -60,5 +62,5 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/fpc26/deskbot:0.1.0
+            ghcr.io/fpc26/deskbot:0.2.0
             ghcr.io/fpc26/deskbot:latest

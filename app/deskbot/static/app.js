@@ -48,6 +48,19 @@ function renderTranscript(items) {
   }
 }
 
+async function loadQr() {
+  $("setup-qr").src = `/setup-qr.svg?ts=${Date.now()}`;
+  try {
+    const info = await api("/api/setup-info");
+    $("setup-url").textContent = info.setup_url || window.location.origin;
+    if ($("bot-message")) {
+      $("bot-message").value = info.bot_connect_message || "";
+    }
+  } catch (_err) {
+    $("setup-url").textContent = window.location.origin;
+  }
+}
+
 async function refreshStatus() {
   const status = await api("/api/status");
   $("status-line").textContent = status.last_error
@@ -63,59 +76,104 @@ async function loadApp() {
   $("openai_base_url").value = settings.openai_base_url || "";
   $("openai_model").value = settings.openai_model || "";
   $("webhook_url").value = settings.webhook_url || "";
-  $("webhook_header_name").value = settings.webhook_header_name || "X-Deskbot-Secret";
+  $("webhook_header_name").value = settings.webhook_header_name || "Authorization";
+  $("webhook_auth_mode").value = settings.webhook_auth_mode || "header";
+  $("bot_name").value = settings.bot_name || "my bot";
   $("system_prompt").value = settings.system_prompt || "";
   $("wake_enabled").checked = !!settings.wake_enabled;
   $("wake_phrase").value = settings.wake_phrase || "hey deskbot";
   $("volume").value = settings.volume;
-  $("key-mask").textContent = settings.openai_api_key_set
-    ? `Stored key: ${settings.openai_api_key_masked}`
-    : "No API key stored. Leave blank for a local server such as Ollama.";
-  $("webhook-mask").textContent = settings.webhook_secret_set
-    ? `Stored secret: ${settings.webhook_secret_masked}`
+  $("key-status").textContent = settings.openai_api_key_set
+    ? "An API key is saved. It is never shown here."
+    : "No API key stored.";
+  $("webhook-status").textContent = settings.webhook_secret_set
+    ? "A webhook secret is saved. It is never shown here."
     : "No webhook secret stored.";
+  $("bot-status").textContent = settings.bot_connected
+    ? "Bot connected. Say tell my bot, then your request."
+    : "Bot not connected yet.";
   fillDevices($("capture_device"), devices.capture, settings.capture_device, devices.auto_capture);
   fillDevices($("playback_device"), devices.playback, settings.playback_device, devices.auto_playback);
-  toggleBrain();
   await refreshStatus();
 }
 
-function toggleBrain() {
-  const openai = $("brain").value === "openai";
-  $("openai-fields").classList.toggle("hidden", !openai);
-  $("webhook-fields").classList.toggle("hidden", openai);
-}
-
 async function boot() {
+  await loadQr();
   const session = await api("/api/session");
-  if (session.authenticated) {
-    show("gate", false);
-    show("app", true);
-    await loadApp();
+  show("password-more", session.auth_mode === "standalone");
+  if (!session.authenticated) {
+    show("gate", true);
+    show("setup", false);
+    show("app", false);
     return;
   }
-  show("app", false);
-  show("gate", true);
-  if (session.needs_setup) {
-    $("gate-title").textContent = "Set a password";
-    $("gate-help").textContent = "First run: choose a password for this settings page. It is stored hashed on the device.";
-    $("gate-btn").textContent = "Save password";
+  show("gate", false);
+  if (!session.key_set) {
+    show("setup", true);
+    show("app", false);
+    return;
   }
+  show("setup", false);
+  show("app", true);
+  await loadApp();
 }
 
 $("gate-btn").onclick = async () => {
   $("gate-error").textContent = "";
-  const session = await api("/api/session");
-  const path = session.needs_setup ? "/api/setup" : "/api/login";
   try {
-    await api(path, { method: "POST", body: JSON.stringify({ password: $("password").value }) });
+    await api("/api/login", { method: "POST", body: JSON.stringify({ password: $("password").value }) });
+    $("password").value = "";
     await boot();
   } catch (err) {
     $("gate-error").textContent = err.message;
   }
 };
 
-$("brain").onchange = toggleBrain;
+$("setup-save").onclick = async () => {
+  $("setup-error").textContent = "";
+  try {
+    await api("/api/setup-key", {
+      method: "POST",
+      body: JSON.stringify({ openai_api_key: $("setup-key").value }),
+    });
+    $("setup-key").value = "";
+    await boot();
+  } catch (err) {
+    $("setup-error").textContent = err.message;
+  }
+};
+
+$("copy-bot").onclick = async () => {
+  const text = $("bot-message").value;
+  try {
+    await navigator.clipboard.writeText(text);
+    $("bot-status").textContent = "Copied. Paste it into your Grok Bot chat.";
+  } catch (_err) {
+    $("bot-message").select();
+    $("bot-status").textContent = "Select the message and copy it.";
+  }
+};
+
+$("save-bot").onclick = async () => {
+  $("bot-status").textContent = "Saving…";
+  try {
+    await api("/api/connect-bot", {
+      method: "POST",
+      body: JSON.stringify({ paste: $("bot-paste").value }),
+    });
+    $("bot-paste").value = "";
+    $("bot-status").textContent = "Bot connected. Say tell my bot, then your request.";
+    await loadApp();
+  } catch (err) {
+    $("bot-status").textContent = err.message;
+  }
+};
+
+$("more-toggle").onclick = () => {
+  const open = $("more").classList.contains("hidden");
+  show("more", open);
+  $("more-toggle").textContent = open ? "Hide more" : "More";
+};
 
 $("save").onclick = async () => {
   $("save-msg").textContent = "Saving…";
@@ -129,7 +187,9 @@ $("save").onclick = async () => {
         openai_api_key: $("openai_api_key").value,
         webhook_url: $("webhook_url").value,
         webhook_header_name: $("webhook_header_name").value,
+        webhook_auth_mode: $("webhook_auth_mode").value,
         webhook_secret: $("webhook_secret").value,
+        bot_name: $("bot_name").value,
         system_prompt: $("system_prompt").value,
         wake_enabled: $("wake_enabled").checked,
         wake_phrase: $("wake_phrase").value,
@@ -145,7 +205,35 @@ $("save").onclick = async () => {
     $("clear_openai_api_key").checked = false;
     $("clear_webhook_secret").checked = false;
     $("save-msg").textContent = "Saved.";
+    const settings = await api("/api/settings");
+    if (!settings.openai_api_key_set) {
+      await boot();
+      return;
+    }
     await loadApp();
+  } catch (err) {
+    $("save-msg").textContent = err.message;
+  }
+};
+
+$("save-password").onclick = async () => {
+  $("save-msg").textContent = "";
+  try {
+    await api("/api/password", {
+      method: "POST",
+      body: JSON.stringify({ password: $("new-password").value }),
+    });
+    $("new-password").value = "";
+    $("save-msg").textContent = "Settings password saved.";
+  } catch (err) {
+    $("save-msg").textContent = err.message;
+  }
+};
+
+$("clear-password").onclick = async () => {
+  try {
+    await api("/api/password/clear", { method: "POST", body: "{}" });
+    $("save-msg").textContent = "Settings password removed.";
   } catch (err) {
     $("save-msg").textContent = err.message;
   }
