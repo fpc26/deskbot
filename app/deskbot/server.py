@@ -22,18 +22,13 @@ from deskbot.auth import (
     verify_password,
 )
 from deskbot.config import public_settings, save_secrets, save_settings
+from deskbot.ntfy import bot_connect_message, ensure_topic, regenerate_topic
 from deskbot.paste import PasteError, parse_bot_paste
 from deskbot.pipeline import READY_PHRASE, pipeline
 from deskbot.setupinfo import print_setup_banner, qr_svg, request_setup_url, setup_url
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 COOKIE = "deskbot_session"
-
-BOT_CONNECT_MESSAGE = (
-    "Please create a webhook routine named Deskbot. Treat each incoming JSON "
-    '{"text": ...} as a request from my desk device, do it, and reply to me in '
-    "this chat. Then send me the webhook URL and the secret or header it requires."
-)
 
 app = FastAPI(title="Deskbot", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -51,6 +46,12 @@ class BotPasteBody(BaseModel):
     paste: str = Field(min_length=8, max_length=8000)
 
 
+class LocalBrainBody(BaseModel):
+    openai_base_url: str = Field(min_length=8, max_length=300)
+    openai_model: str = Field(min_length=1, max_length=120)
+    openai_api_key: str | None = None
+
+
 class SettingsBody(BaseModel):
     brain: str | None = None
     openai_base_url: str | None = None
@@ -61,6 +62,11 @@ class SettingsBody(BaseModel):
     webhook_secret: str | None = None
     webhook_auth_mode: str | None = None
     bot_name: str | None = None
+    local_phrase: str | None = None
+    local_brain_enabled: bool | None = None
+    ntfy_server: str | None = None
+    reply_timeout_seconds: int | None = None
+    reply_chime: bool | None = None
     system_prompt: str | None = None
     wake_enabled: bool | None = None
     wake_phrase: str | None = None
@@ -110,10 +116,7 @@ def setup_qr(request: Request) -> Response:
 @app.get("/api/setup-info")
 def setup_info(request: Request) -> dict[str, str]:
     url = request_setup_url({key.lower(): value for key, value in request.headers.items()})
-    return {
-        "setup_url": url,
-        "bot_connect_message": BOT_CONNECT_MESSAGE,
-    }
+    return {"setup_url": url}
 
 
 @app.get("/api/session")
@@ -128,6 +131,7 @@ def session_state(request: Request) -> dict[str, Any]:
             "authenticated": True,
             "key_set": settings["openai_api_key_set"],
             "bot_connected": settings["bot_connected"],
+            "ready": settings["ready"],
         }
     needs_password = password_is_set()
     authed = (not needs_password) or session_valid(request.cookies.get(COOKIE))
@@ -138,6 +142,7 @@ def session_state(request: Request) -> dict[str, Any]:
         "authenticated": authed,
         "key_set": bool(settings["openai_api_key_set"]) if authed else False,
         "bot_connected": bool(settings["bot_connected"]) if authed else False,
+        "ready": bool(settings["ready"]) if authed else False,
         "password_set": needs_password,
     }
 
@@ -211,6 +216,46 @@ def setup_key(body: KeyBody, request: Request) -> dict[str, Any]:
     return payload
 
 
+@app.get("/api/bot-message")
+def bot_message(request: Request) -> dict[str, str]:
+    _require_auth(request)
+    from deskbot.config import load_settings
+
+    topic = ensure_topic()
+    return {"bot_connect_message": bot_connect_message(topic, load_settings())}
+
+
+@app.post("/api/ntfy/regenerate")
+def ntfy_regenerate(request: Request) -> dict[str, Any]:
+    _require_auth(request)
+    regenerate_topic()
+    return public_settings()
+
+
+@app.post("/api/setup-local")
+def setup_local(body: LocalBrainBody, request: Request) -> dict[str, Any]:
+    _require_auth(request)
+    save_settings(
+        {
+            "brain": "openai",
+            "local_brain_enabled": True,
+            "openai_base_url": body.openai_base_url,
+            "openai_model": body.openai_model,
+        }
+    )
+    if body.openai_api_key:
+        save_secrets({"openai_api_key": body.openai_api_key})
+    spoken = False
+    try:
+        pipeline.speak_text(READY_PHRASE)
+        spoken = True
+    except Exception:
+        spoken = False
+    payload = public_settings()
+    payload["spoken"] = spoken
+    return payload
+
+
 @app.post("/api/connect-bot")
 def connect_bot(body: BotPasteBody, request: Request) -> dict[str, Any]:
     _require_auth(request)
@@ -218,6 +263,7 @@ def connect_bot(body: BotPasteBody, request: Request) -> dict[str, Any]:
         parsed = parse_bot_paste(body.paste)
     except PasteError as exc:
         raise HTTPException(400, str(exc)) from exc
+    ensure_topic()
     save_settings(
         {
             "webhook_url": parsed["webhook_url"],
@@ -227,7 +273,15 @@ def connect_bot(body: BotPasteBody, request: Request) -> dict[str, Any]:
     )
     if parsed.get("webhook_secret"):
         save_secrets({"webhook_secret": parsed["webhook_secret"]})
-    return public_settings()
+    spoken = False
+    try:
+        pipeline.speak_text(READY_PHRASE)
+        spoken = True
+    except Exception:
+        spoken = False
+    payload = public_settings()
+    payload["spoken"] = spoken
+    return payload
 
 
 @app.post("/api/settings")

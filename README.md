@@ -21,7 +21,7 @@ owner decides the license.
 
 - Raspberry Pi 4 (4 GB is enough if other apps leave headroom) with a 64-bit OS
 - USB speakerphone plugged in
-- An xAI API key from [console.x.ai](https://console.x.ai)
+- A Grok Bot, or a local OpenAI-compatible model such as Ollama
 - For Umbrel: an Umbrel owner account
 
 ## Image names
@@ -30,25 +30,22 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.2.1
+ghcr.io/fpc26/deskbot:0.3.0
 ```
 
 ## 3-step setup
 
 1. **Install** Deskbot (Umbrel or the standalone script below).
-2. **Open** the setup page and paste your xAI API key. Get a key at
-   [https://console.x.ai](https://console.x.ai). The install output and
-   container logs print a QR code for opening the page on another device.
-   On the page, that QR is under **More**.
-3. **Talk.** Say `hey deskbot`, or press Push to talk. Optional: tap
-   **Connect my Grok Bot**, copy the message into the bot chat, and paste the
-   bot's reply back.
+2. **Open** the setup page and tap **Connect my Grok Bot**. Copy the message
+   into the bot chat, then paste the webhook URL and secret the bot sends back.
+   Optional: **Use a local model** such as Ollama. An xAI API key is under
+   **More**, not the first screen. The install output and container logs print
+   a QR code for opening the page on another device. On the page, that QR is
+   under **More**.
+3. **Talk.** Say `hey deskbot`, or press Push to talk. Deskbot says `On it.`
+   and later speaks the bot's reply.
 
-Wake phrase, microphone, speaker, and volume start on automatic presets. The
-saved API key is never shown again in the UI.
-
-Default chat model: `grok-4.20-non-reasoning` (xAI's fast, lower-cost
-non-reasoning chat model). Change it under **More** if you want.
+Wake phrase, microphone, speaker, and volume start on automatic presets.
 
 ## Umbrel install
 
@@ -62,7 +59,7 @@ non-reasoning chat model). Change it under **More** if you want.
 2. Open the Deskbot store and install **Deskbot**. If 0.1.0 is already
    installed, use the app's **Update** button after this version is published.
 3. Open Deskbot. Umbrel's app proxy asks for the Umbrel login. There is no
-   second app password. Paste the xAI API key and start talking.
+   second app password. Connect Grok Bot and start talking.
 
 The Umbrel package mounts `${APP_DATA_DIR}/data` at `/data`, passes `/dev/snd`
 through, and puts the UI behind `app_proxy` (`APP_HOST=deskbot-voice_server_1`,
@@ -106,12 +103,11 @@ port 8747 and keeps state in `./data`.
   answers out the USB speaker.
 - **Wake phrase** (default `hey deskbot`) uses on-device Vosk keyword spotting.
   openWakeWord pretrained models are not used.
-- After the key is saved, the device speaks a short confirmation.
+- After the bot or a local model is saved, the device speaks a short confirmation.
 
-Say a normal question to talk to the xAI model. To send work to your Grok Bot,
-start with `tell my bot`, `ask my bot`, or `tell <bot name>` (default bot name
-`my bot`). Deskbot posts the rest to the webhook and says
-`Sent to your bot. It'll reply on your phone.`
+When a bot is connected, every request goes to the bot. Deskbot says `On it.`
+right away. Start a phrase with `quick question` (editable under **More**) to
+use the fallback brain instead. `tell my bot` still works.
 
 ## Connect my Grok Bot
 
@@ -130,14 +126,28 @@ stores the secret and later signs each POST body with
 JSON body using the shared secret. You can also switch **Webhook auth** to HMAC
 under **More**.
 
-The webhook POST body is `{"text":"..."}`. Deskbot does not speak the webhook
-HTTP response for bot requests; the bot replies in its own chat.
+The webhook POST body is `{"text":"...","reply_to":"https://ntfy.sh/<topic>"}`.
+Grok Bot webhook routines only acknowledge that a run started, so the bot posts
+its spoken answer to `reply_to`. Deskbot subscribes to that ntfy topic, strips
+markdown, and speaks the text with Piper. If no reply arrives within 120 seconds
+(editable under **More**), Deskbot says
+`Your bot is still working; the answer will be on your phone.`
+
+**Privacy.** The default relay is the public `ntfy.sh` server. Anyone who knows
+the topic can read the reply text, and the ntfy.sh operator can see it too.
+The topic is a long random secret stored on the device, masked in the UI, and
+never logged in full. Use **Regenerate reply topic** if it leaks, then copy the
+bot message again. For a private relay, set a self-hosted ntfy server URL under
+**More**.
 
 ## More
 
 Hidden under **More**:
 
-- brain endpoint and model
+- fallback brain endpoint, model, and optional xAI API key
+- quick-question phrase
+- ntfy server, masked reply topic, and regenerate
+- reply timeout and chime
 - system prompt
 - wake phrase
 - audio devices and volume
@@ -148,8 +158,9 @@ Hidden under **More**:
 
 Leave the device dropdowns on **Auto** to pick the first USB ALSA device.
 
-A local OpenAI-compatible server such as Ollama still works under **More**:
-change the base URL, set the model, and leave the key empty if the server does
+A local OpenAI-compatible server such as Ollama works from the first-run
+**Use a local model** button or under **More**:
+`http://<host>:11434/v1`, the model name, and an empty key if the server does
 not need one.
 
 ## How to test without the Pi
@@ -159,8 +170,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.2.1 .
-docker run --rm ghcr.io/fpc26/deskbot:0.2.1 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.3.0 .
+docker run --rm ghcr.io/fpc26/deskbot:0.3.0 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```

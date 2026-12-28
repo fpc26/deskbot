@@ -1,6 +1,6 @@
 services:
   server:
-    image: ghcr.io/fpc26/deskbot:0.2.1
+    image: ghcr.io/fpc26/deskbot:0.3.0
     restart: unless-stopped
     user: "1000:1000"
     group_add:

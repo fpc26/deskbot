@@ -23,10 +23,15 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "brain": "openai",
     "openai_base_url": "https://api.x.ai/v1",
     "openai_model": DEFAULT_MODEL,
+    "local_brain_enabled": False,
     "webhook_url": "",
     "webhook_header_name": DEFAULT_WEBHOOK_HEADER,
     "webhook_auth_mode": "header",
     "bot_name": DEFAULT_BOT_NAME,
+    "local_phrase": "quick question",
+    "ntfy_server": "https://ntfy.sh",
+    "reply_timeout_seconds": 120,
+    "reply_chime": True,
     "system_prompt": DEFAULT_SYSTEM_PROMPT,
     "wake_enabled": True,
     "wake_phrase": "hey deskbot",
@@ -35,7 +40,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "volume": 80,
 }
 
-SECRET_KEYS = ("openai_api_key", "webhook_secret")
+SECRET_KEYS = ("openai_api_key", "webhook_secret", "ntfy_topic")
 SETTINGS_FILE = "settings.json"
 SECRETS_FILE = "secrets.json"
 AUTH_FILE = "auth.json"
@@ -87,6 +92,11 @@ def load_settings(root: Path | None = None) -> dict[str, Any]:
     settings["wake_phrase"] = str(settings.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
     settings["openai_model"] = str(settings.get("openai_model") or "").strip() or DEFAULT_MODEL
     settings["bot_name"] = str(settings.get("bot_name") or DEFAULT_BOT_NAME).strip() or DEFAULT_BOT_NAME
+    settings["local_phrase"] = str(settings.get("local_phrase") or "quick question").strip() or "quick question"
+    settings["ntfy_server"] = str(settings.get("ntfy_server") or "https://ntfy.sh").strip() or "https://ntfy.sh"
+    settings["reply_timeout_seconds"] = _clamp_timeout(settings.get("reply_timeout_seconds", 120))
+    settings["reply_chime"] = bool(settings.get("reply_chime", True))
+    settings["local_brain_enabled"] = bool(settings.get("local_brain_enabled"))
     if settings.get("brain") not in ("openai", "webhook"):
         settings["brain"] = "openai"
     if settings.get("webhook_auth_mode") not in ("header", "hmac"):
@@ -115,6 +125,11 @@ def save_settings(settings: dict[str, Any], root: Path | None = None) -> dict[st
     mode = str(cleaned.get("webhook_auth_mode") or "header").strip().lower()
     cleaned["webhook_auth_mode"] = mode if mode in ("header", "hmac") else "header"
     cleaned["bot_name"] = str(cleaned.get("bot_name") or DEFAULT_BOT_NAME).strip() or DEFAULT_BOT_NAME
+    cleaned["local_phrase"] = str(cleaned.get("local_phrase") or "quick question").strip() or "quick question"
+    cleaned["ntfy_server"] = str(cleaned.get("ntfy_server") or "https://ntfy.sh").strip().rstrip("/") or "https://ntfy.sh"
+    cleaned["reply_timeout_seconds"] = _clamp_timeout(cleaned.get("reply_timeout_seconds", 120))
+    cleaned["reply_chime"] = bool(cleaned.get("reply_chime"))
+    cleaned["local_brain_enabled"] = bool(cleaned.get("local_brain_enabled"))
     cleaned["capture_device"] = str(cleaned.get("capture_device") or "").strip()
     cleaned["playback_device"] = str(cleaned.get("playback_device") or "").strip()
     cleaned["system_prompt"] = str(cleaned.get("system_prompt") or DEFAULT_SYSTEM_PROMPT).strip()
@@ -159,6 +174,12 @@ def public_settings(root: Path | None = None) -> dict[str, Any]:
     settings["openai_api_key_set"] = bool(secrets["openai_api_key"])
     settings["webhook_secret_set"] = bool(secrets["webhook_secret"])
     settings["bot_connected"] = bool(settings.get("webhook_url"))
+    topic = secrets.get("ntfy_topic") or ""
+    settings["ntfy_topic_set"] = bool(topic)
+    settings["ntfy_topic_masked"] = _mask_topic(topic)
+    settings["ready"] = bool(
+        settings["bot_connected"] or settings["local_brain_enabled"] or settings["openai_api_key_set"]
+    )
     return settings
 
 
@@ -194,3 +215,20 @@ def _clamp_volume(value: Any) -> int:
     except (TypeError, ValueError):
         number = 80
     return max(0, min(100, number))
+
+
+def _clamp_timeout(value: Any) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = 120
+    return max(15, min(600, number))
+
+
+def _mask_topic(topic: str) -> str:
+    value = (topic or "").strip()
+    if not value:
+        return ""
+    if len(value) <= 12:
+        return "••••"
+    return value[:8] + "••••" + value[-4:]

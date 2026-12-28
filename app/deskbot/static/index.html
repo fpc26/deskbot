@@ -21,14 +21,27 @@
       <p id="gate-error" class="error"></p>
     </section>
 
-    <section id="setup" class="card hidden">
-      <h2>Paste your xAI API key</h2>
-      <p class="hint">Get a key at <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a>. Wake phrase, microphone, speaker, and volume are already set.</p>
-      <label>Paste your xAI API key
-        <input id="setup-key" type="password" autocomplete="off" spellcheck="false" />
-      </label>
-      <button id="setup-save" type="button">Save and start</button>
-      <p id="setup-error" class="error"></p>
+    <section id="setup" class="hidden">
+      <div class="card">
+        <h2>Connect my Grok Bot</h2>
+        <p class="hint">Copy this message into your Grok Bot chat, then paste whatever the bot sends back.</p>
+        <textarea id="bot-message" rows="13" readonly></textarea>
+        <button id="copy-bot" type="button">Copy message</button>
+        <label>Paste the bot reply
+          <textarea id="bot-paste" rows="4" placeholder="URL, or URL plus secret"></textarea>
+        </label>
+        <button id="save-bot" type="button">Save bot connection</button>
+        <p id="bot-status" class="hint"></p>
+      </div>
+      <div class="card">
+        <h2>Use a local model</h2>
+        <p class="hint">Optional. For a local server such as Ollama at http://host:11434/v1. No key needed if the server does not ask for one.</p>
+        <label>Base URL <input id="local_base_url" type="url" value="http://127.0.0.1:11434/v1" /></label>
+        <label>Model <input id="local_model" type="text" placeholder="llama3.2" /></label>
+        <label>API key, if any <input id="local_key" type="password" autocomplete="off" /></label>
+        <button id="save-local" type="button" class="secondary">Use this local model</button>
+        <p id="local-status" class="hint"></p>
+      </div>
     </section>
 
     <section id="app" class="hidden">
@@ -37,19 +50,17 @@
         <button id="talk" type="button">Push to talk</button>
         <p class="hint">Say hey deskbot, or press the button. Speech stays on this device.</p>
       </div>
-
-      <div class="card">
+      <div class="card" id="app-bot">
         <h2>Connect my Grok Bot</h2>
         <p class="hint">Copy this message into your Grok Bot chat, then paste whatever the bot sends back.</p>
-        <textarea id="bot-message" rows="5" readonly></textarea>
-        <button id="copy-bot" type="button">Copy message</button>
+        <textarea id="app-bot-message" rows="13" readonly></textarea>
+        <button id="app-copy-bot" type="button">Copy message</button>
         <label>Paste the bot reply
-          <textarea id="bot-paste" rows="4" placeholder="URL, or URL plus secret"></textarea>
+          <textarea id="app-bot-paste" rows="4" placeholder="URL, or URL plus secret"></textarea>
         </label>
-        <button id="save-bot" type="button">Save bot connection</button>
-        <p id="bot-status" class="hint"></p>
+        <button id="app-save-bot" type="button">Save bot connection</button>
+        <p id="app-bot-status" class="hint"></p>
       </div>
-
     </section>
 
     <section id="more-card" class="card hidden">
@@ -62,17 +73,19 @@
             <p class="hint" id="setup-url"></p>
           </div>
           <div id="more-settings" class="hidden">
-          <label>Brain
+          <label>Fallback brain
             <select id="brain">
-              <option value="openai">xAI / OpenAI-compatible</option>
+              <option value="openai">OpenAI-compatible endpoint</option>
               <option value="webhook">Webhook only</option>
             </select>
           </label>
           <label>Base URL <input id="openai_base_url" type="url" /></label>
           <label>Model <input id="openai_model" type="text" /></label>
-          <label>Replace API key <input id="openai_api_key" type="password" placeholder="leave blank to keep the saved key" autocomplete="off" /></label>
+          <label>xAI or other API key <input id="openai_api_key" type="password" placeholder="leave blank to keep the saved key" autocomplete="off" /></label>
           <p class="hint" id="key-status"></p>
           <label class="check"><input id="clear_openai_api_key" type="checkbox" /> Clear stored API key</label>
+          <label class="check"><input id="local_brain_enabled" type="checkbox" /> Use the fallback brain for quick questions</label>
+          <label>Quick-question phrase <input id="local_phrase" type="text" /></label>
           <label>Webhook URL <input id="webhook_url" type="url" /></label>
           <label>Secret header name <input id="webhook_header_name" type="text" /></label>
           <label>Webhook auth
@@ -85,6 +98,11 @@
           <p class="hint" id="webhook-status"></p>
           <label class="check"><input id="clear_webhook_secret" type="checkbox" /> Clear stored webhook secret</label>
           <label>Bot name <input id="bot_name" type="text" /></label>
+          <label>ntfy server <input id="ntfy_server" type="url" /></label>
+          <p class="hint" id="topic-status"></p>
+          <button id="regen-topic" type="button" class="secondary">Regenerate reply topic</button>
+          <label>Reply timeout, seconds <input id="reply_timeout_seconds" type="number" min="15" max="600" /></label>
+          <label class="check"><input id="reply_chime" type="checkbox" /> Chime when a bot reply arrives</label>
           <label>System prompt <textarea id="system_prompt" rows="3"></textarea></label>
           <label class="check"><input id="wake_enabled" type="checkbox" /> Enable wake phrase</label>
           <label>Wake phrase <input id="wake_phrase" type="text" /></label>

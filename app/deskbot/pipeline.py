@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import struct
 import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
+
+import httpx
 
 from deskbot import audio, stt, tts
 from deskbot.brain import BrainError, ask_brain, handle_utterance
@@ -17,7 +21,16 @@ from deskbot.config import (
     load_settings,
     load_transcript,
 )
+from deskbot.ntfy import (
+    STILL_WORKING,
+    accept_message,
+    parse_event,
+    reply_watch,
+    speak_limiter,
+    subscribe_url,
+)
 from deskbot.wake import phrase_detected, strip_phrase
+from deskbot.wavutil import write_wav
 
 TEST_PHRASE = "Testing the speaker. Deskbot is ready."
 READY_PHRASE = "Deskbot is ready. Say hey deskbot, then ask me anything."
@@ -28,6 +41,8 @@ class VoicePipeline:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._wake_thread: threading.Thread | None = None
+        self._reply_thread: threading.Thread | None = None
+        self._timeout_thread: threading.Thread | None = None
         self.status = "idle"
         self.last_error = ""
         self._ptt = threading.Event()
@@ -39,6 +54,10 @@ class VoicePipeline:
         self._stop.clear()
         self._wake_thread = threading.Thread(target=self._wake_loop, daemon=True)
         self._wake_thread.start()
+        self._reply_thread = threading.Thread(target=self._reply_loop, daemon=True)
+        self._reply_thread.start()
+        self._timeout_thread = threading.Thread(target=self._timeout_loop, daemon=True)
+        self._timeout_thread.start()
 
     def stop(self) -> None:
         self._stop.set()
@@ -92,6 +111,28 @@ class VoicePipeline:
             audio.play_wav(path, playback, settings["volume"])
             self.status = "idle"
         return {"ok": True, "device": playback, "phrase": TEST_PHRASE}
+
+    def speak_incoming(self, phrase: str, chime: bool = True) -> None:
+        settings = load_settings()
+        playback = audio.resolve_device(settings["playback_device"], "playback")
+        acquired = self._lock.acquire(timeout=30)
+        if not acquired:
+            return
+        try:
+            self.status = "speaking"
+            if chime and settings.get("reply_chime"):
+                chime_path = Path("/tmp/deskbot_desk_chime.wav")
+                write_wav(chime_path, _chime_pcm(), 16000, 1)
+                if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
+                    audio.play_wav(chime_path, playback, settings["volume"])
+            path = Path("/tmp/deskbot_desk_incoming.wav")
+            tts.synthesize(phrase, path)
+            if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
+                audio.play_wav(path, playback, settings["volume"])
+            append_transcript("", phrase)
+        finally:
+            self.status = "idle" if self.status != "test" else "test"
+            self._lock.release()
 
     def speak_text(self, phrase: str) -> dict[str, Any]:
         settings = load_settings()
@@ -209,6 +250,55 @@ class VoicePipeline:
         except Exception as exc:  # noqa: BLE001
             self.last_error = str(exc)
             self.status = "idle"
+
+    def _reply_loop(self) -> None:
+        while not self._stop.is_set():
+            settings = load_settings()
+            topic = load_secrets().get("ntfy_topic") or ""
+            if not topic or not settings.get("webhook_url"):
+                self._stop.wait(2)
+                continue
+            url = subscribe_url(topic, settings, since=reply_watch.since())
+            try:
+                timeout = httpx.Timeout(connect=10.0, read=90.0, write=10.0, pool=10.0)
+                with httpx.Client(timeout=timeout) as client:
+                    with client.stream("GET", url) as response:
+                        response.raise_for_status()
+                        for line in response.iter_lines():
+                            if self._stop.is_set():
+                                return
+                            event = parse_event(line)
+                            text = accept_message(event, reply_watch.since())
+                            if not text:
+                                continue
+                            stamp = 0.0
+                            try:
+                                stamp = float((event or {}).get("time") or 0)
+                            except (TypeError, ValueError):
+                                stamp = 0.0
+                            reply_watch.mark_answered(stamp)
+                            if speak_limiter.allow():
+                                self.speak_incoming(text)
+            except Exception:
+                self.last_error = "Reply listener reconnecting"
+                self._stop.wait(2)
+
+    def _timeout_loop(self) -> None:
+        while not self._stop.wait(1):
+            settings = load_settings()
+            if reply_watch.due(float(settings.get("reply_timeout_seconds") or 120)):
+                try:
+                    self.speak_incoming(STILL_WORKING, chime=False)
+                except Exception as exc:  # noqa: BLE001
+                    self.last_error = str(exc)
+
+
+def _chime_pcm() -> bytes:
+    frames = []
+    for index in range(1600):
+        sample = int(8000 * math.sin(2 * math.pi * 880 * index / 16000))
+        frames.append(struct.pack("<h", sample))
+    return b"".join(frames)
 
 
 pipeline = VoicePipeline()

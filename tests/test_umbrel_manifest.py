@@ -15,7 +15,7 @@ def test_store_and_app_ids() -> None:
     manifest = _read(ROOT / "deskbot-voice" / "umbrel-app.yml")
     assert "id: deskbot-voice" in manifest
     assert "name: Deskbot" in manifest
-    assert 'version: "0.2.1"' in manifest
+    assert 'version: "0.3.0"' in manifest
     assert "submitter: fpc26" in manifest
     assert "submission: https://github.com/fpc26" in manifest
     assert "Francesco" not in manifest
@@ -33,13 +33,16 @@ def test_compose_uses_app_proxy_and_app_data_dir() -> None:
     assert "APP_PORT: 8080" in compose
     assert "${APP_DATA_DIR}/data" in compose
     assert "build:" not in compose
-    assert "ghcr.io/fpc26/deskbot:0.2.1" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.0" in compose
     assert "/dev/snd" in compose
 
 
 def test_setup_page_hides_qr_until_more() -> None:
     html = _read(ROOT / "app" / "deskbot" / "static" / "index.html")
-    assert 'id="setup-key"' in html
+    assert "Connect my Grok Bot" in html
+    assert "Use a local model" in html
+    assert 'id="openai_api_key"' in html
+    assert html.index("Connect my Grok Bot") < html.index('id="openai_api_key"')
     assert "Show setup QR (for another device)" in html
     assert html.index('id="setup"') < html.index('id="more-card"')
     assert 'class="card qr-card"' not in html.split('id="setup"')[0]
@@ -50,4 +53,4 @@ def test_standalone_compose_has_no_umbrel_vars() -> None:
     assert "APP_DATA_DIR" not in compose
     assert "app_proxy" not in compose
     assert "AUTH_MODE: standalone" in compose
-    assert "ghcr.io/fpc26/deskbot:0.2.1" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.0" in compose

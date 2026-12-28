@@ -9,7 +9,7 @@ import pytest
 
 from deskbot.brain import handle_utterance
 from deskbot.paste import PasteError, parse_bot_paste
-from deskbot.routing import BOT_MISSING_REPLY, BOT_SENT_REPLY, match_bot_command
+from deskbot.routing import BOT_MISSING_REPLY, BOT_SENT_REPLY, match_bot_command, route_utterance
 
 
 def test_parse_url_alone() -> None:
@@ -106,16 +106,50 @@ def test_handle_utterance_routes_bot_and_speaks_confirmation() -> None:
             "openai_model": "grok-4.20-non-reasoning",
             "system_prompt": "brief",
         },
-        {"webhook_secret": "bot-key", "openai_api_key": "xai-key"},
+        {
+            "webhook_secret": "bot-key",
+            "openai_api_key": "xai-key",
+            "ntfy_topic": "deskbot-testtopicvalue1234567890abcd",
+        },
         client,
     )
     assert reply == BOT_SENT_REPLY
     assert seen["url"] == "https://hooks.example/deskbot"
     assert seen["auth"] == "Bearer bot-key"
-    assert seen["body"] == {"text": "water the plants"}
+    assert seen["body"]["text"] == "water the plants"
+    assert seen["body"]["reply_to"] == "https://ntfy.sh/deskbot-testtopicvalue1234567890abcd"
 
 
-def test_handle_utterance_sends_other_speech_to_xai() -> None:
+def test_handle_utterance_sends_default_speech_to_bot() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["body"] = json.loads(request.content.decode())
+        return httpx.Response(200, json={"ok": True})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    reply = handle_utterance(
+        "what time is it",
+        {
+            "brain": "openai",
+            "bot_name": "my bot",
+            "webhook_url": "https://hooks.example/deskbot",
+            "ntfy_server": "https://ntfy.sh",
+            "openai_base_url": "https://api.x.ai/v1",
+            "openai_model": "grok-4.20-non-reasoning",
+            "system_prompt": "brief",
+        },
+        {"openai_api_key": "xai-key", "ntfy_topic": "deskbot-testtopicvalue1234567890abcd"},
+        client,
+    )
+    assert reply == BOT_SENT_REPLY
+    assert seen["url"] == "https://hooks.example/deskbot"
+    assert seen["body"]["text"] == "what time is it"
+    assert "reply_to" in seen["body"]
+
+
+def test_quick_question_uses_fallback_brain() -> None:
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -125,21 +159,33 @@ def test_handle_utterance_sends_other_speech_to_xai() -> None:
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     reply = handle_utterance(
-        "what time is it",
+        "quick question what time is it",
         {
             "brain": "openai",
             "bot_name": "my bot",
             "webhook_url": "https://hooks.example/deskbot",
-            "openai_base_url": "https://api.x.ai/v1",
-            "openai_model": "grok-4.20-non-reasoning",
+            "local_phrase": "quick question",
+            "local_brain_enabled": True,
+            "openai_base_url": "http://127.0.0.1:11434/v1",
+            "openai_model": "llama3.2",
             "system_prompt": "brief",
         },
-        {"openai_api_key": "xai-key"},
+        {},
         client,
     )
     assert reply == "It is noon."
-    assert seen["url"] == "https://api.x.ai/v1/chat/completions"
+    assert seen["url"] == "http://127.0.0.1:11434/v1/chat/completions"
     assert seen["body"]["messages"][1]["content"] == "what time is it"
+
+
+def test_route_defaults_to_bot_when_connected() -> None:
+    dest, payload = route_utterance(
+        "turn on the lights",
+        {"webhook_url": "https://hooks.example/deskbot", "bot_name": "my bot"},
+        {},
+    )
+    assert dest == "bot"
+    assert payload == "turn on the lights"
 
 
 def test_handle_utterance_bot_not_connected() -> None:
@@ -149,6 +195,12 @@ def test_handle_utterance_bot_not_connected() -> None:
         {},
     )
     assert reply == BOT_MISSING_REPLY
+
+
+def test_route_missing_without_bot_or_brain() -> None:
+    dest, payload = route_utterance("what time is it", {"webhook_url": ""}, {})
+    assert dest == "missing"
+    assert payload == BOT_MISSING_REPLY
 
 
 def test_hmac_webhook_signs_body() -> None:
@@ -168,9 +220,11 @@ def test_hmac_webhook_signs_body() -> None:
             "webhook_url": "https://hooks.example/hmac",
             "webhook_auth_mode": "hmac",
         },
-        {"webhook_secret": "hmac-secret"},
+        {"webhook_secret": "hmac-secret", "ntfy_topic": "deskbot-testtopicvalue1234567890abcd"},
         client,
     )
     expected = hmac.new(b"hmac-secret", seen["body"], hashlib.sha256).hexdigest()
     assert seen["sig"] == f"sha256={expected}"
-    assert json.loads(seen["body"].decode()) == {"text": "ping"}
+    body = json.loads(seen["body"].decode())
+    assert body["text"] == "ping"
+    assert body["reply_to"].endswith("/deskbot-testtopicvalue1234567890abcd")

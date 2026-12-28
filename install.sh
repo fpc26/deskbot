@@ -6,7 +6,7 @@ set -euo pipefail
 
 INSTALL_DIR="${INSTALL_DIR:-/opt/deskbot}"
 REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/fpc26/deskbot/main}"
-IMAGE="${IMAGE:-ghcr.io/fpc26/deskbot:0.2.1}"
+IMAGE="${IMAGE:-ghcr.io/fpc26/deskbot:0.3.0}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Run as root: sudo $0" >&2
@@ -81,7 +81,7 @@ SETUP_URL="http://${SETUP_IP}:8747"
 
 echo
 echo "Deskbot is installed."
-echo "Open ${SETUP_URL} and paste your xAI API key."
+echo "Open ${SETUP_URL} and connect my Grok Bot."
 echo "USB audio is passed through /dev/snd. If capture fails, stop other apps using the speakerphone."
 echo
 for _ in $(seq 1 20); do

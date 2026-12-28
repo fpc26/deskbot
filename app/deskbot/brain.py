@@ -10,12 +10,8 @@ from typing import Any
 import httpx
 
 from deskbot.config import DEFAULT_HMAC_HEADER, DEFAULT_WEBHOOK_HEADER
-from deskbot.routing import (
-    BOT_EMPTY_REPLY,
-    BOT_MISSING_REPLY,
-    BOT_SENT_REPLY,
-    match_bot_command,
-)
+from deskbot.ntfy import ensure_topic, reply_url, reply_watch
+from deskbot.routing import BOT_SENT_REPLY, route_utterance
 
 DEFAULT_TIMEOUT = 45.0
 WEBHOOK_TIMEOUT = 15.0
@@ -49,18 +45,25 @@ def handle_utterance(
     secrets: dict[str, str],
     client: httpx.Client | None = None,
 ) -> str:
-    """Send bot-prefixed speech to the webhook; everything else to the chat model."""
+    """Send speech to the bot by default, or to the fallback brain."""
     prompt = (text or "").strip()
     if not prompt:
         raise BrainError("Nothing to send to the brain")
-    bot_text = match_bot_command(prompt, settings)
-    if bot_text is None:
-        return ask_brain(prompt, settings, secrets, client)
-    if bot_text == "":
-        return BOT_EMPTY_REPLY
-    if not str(settings.get("webhook_url") or "").strip():
-        return BOT_MISSING_REPLY
-    _ask_webhook(bot_text, settings, secrets, client, speak_reply=False)
+    destination, payload = route_utterance(prompt, settings, secrets)
+    if destination == "missing":
+        return payload
+    if destination == "brain":
+        return ask_brain(payload, {**settings, "brain": "openai"}, secrets, client)
+    topic = secrets.get("ntfy_topic") or ensure_topic()
+    _ask_webhook(
+        payload,
+        settings,
+        secrets,
+        client,
+        speak_reply=False,
+        reply_to=reply_url(topic, settings),
+    )
+    reply_watch.mark_sent()
     return BOT_SENT_REPLY
 
 
@@ -106,11 +109,14 @@ def _ask_webhook(
     secrets: dict[str, str],
     client: httpx.Client | None,
     speak_reply: bool,
+    reply_to: str = "",
 ) -> str:
     url = str(settings.get("webhook_url") or "").strip()
     if not url:
         raise BrainError("Webhook URL is empty")
     payload = {"text": text}
+    if reply_to:
+        payload["reply_to"] = reply_to
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     _apply_webhook_auth(headers, body, settings, secrets)

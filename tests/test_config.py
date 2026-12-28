@@ -20,11 +20,18 @@ def test_defaults_and_roundtrip(tmp_path: Path) -> None:
     assert settings["openai_model"] == DEFAULT_MODEL
     assert settings["wake_phrase"] == "hey deskbot"
     assert settings["bot_name"] == "my bot"
-    save_settings({"wake_phrase": "hello desk", "volume": 140, "brain": "webhook"}, tmp_path)
+    assert settings["reply_timeout_seconds"] == 120
+    assert settings["ntfy_server"] == "https://ntfy.sh"
+    assert settings["local_phrase"] == "quick question"
+    save_settings(
+        {"wake_phrase": "hello desk", "volume": 140, "brain": "webhook", "reply_timeout_seconds": 5},
+        tmp_path,
+    )
     loaded = load_settings(tmp_path)
     assert loaded["wake_phrase"] == "hello desk"
     assert loaded["volume"] == 100
     assert loaded["brain"] == "webhook"
+    assert loaded["reply_timeout_seconds"] == 15
 
 
 def test_empty_model_falls_back_to_preset(tmp_path: Path) -> None:

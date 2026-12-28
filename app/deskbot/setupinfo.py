@@ -77,7 +77,7 @@ def print_setup_banner(url: str | None = None) -> str:
         target,
         "",
         qr_terminal(target),
-        "Scan the QR code or open the URL, then paste your xAI API key.",
+        "Scan the QR code or open the URL, then connect my Grok Bot.",
         "",
     ]
     banner = "\n".join(lines)
