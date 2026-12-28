@@ -328,8 +328,9 @@ $("reply_transport").onchange = () => {
 
 $("clear-history").onclick = async () => {
   try {
-    await api("/api/clear-history", { method: "POST", body: "{}" });
-    renderTranscript([]);
+    const result = await api("/api/clear-history", { method: "POST", body: "{}" });
+    renderTranscript(result.transcript || []);
+    await refreshStatus();
   } catch (err) {
     $("status-line").textContent = err.message;
   }
@@ -355,7 +356,7 @@ $("show-qr").onclick = async () => {
 $("save").onclick = async () => {
   $("save-msg").textContent = "Saving…";
   try {
-    await api("/api/settings", {
+    const saved = await api("/api/settings", {
       method: "POST",
       body: JSON.stringify({
         wake_phrase: $("wake_phrase").value,
@@ -368,8 +369,10 @@ $("save").onclick = async () => {
         ntfy_server: $("ntfy_server").value,
       }),
     });
+    renderReplyTransport(saved);
     $("save-msg").textContent = "Saved.";
     await boot();
+    renderReplyTransport(await api("/api/settings"));
   } catch (err) {
     $("save-msg").textContent = err.message;
   }

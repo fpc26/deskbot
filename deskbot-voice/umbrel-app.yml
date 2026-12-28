@@ -6,7 +6,7 @@ name: Deskbot
 tagline: Local-first desk voice assistant for a USB speakerphone
 icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 category: Productivity
-version: "0.3.5"
+version: "0.3.6"
 port: 8747
 description: >-
   Deskbot is a Raspberry Pi way to talk to your own Grok Bot. Speech-to-text
@@ -32,11 +32,10 @@ support: https://github.com/fpc26/deskbot/issues
 gallery:
   - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 releaseNotes: >-
-  Update to 0.3.5. Direct HTTP replies can reach Deskbot on Umbrel without an
-  Umbrel browser login. POST /api/reply on port 8747 with a valid
-  X-Deskbot-Signature. The web UI stays behind the Umbrel login. This release
-  also includes 0.3.4: Direct HTTP or ntfy reply delivery, wake capture that
-  keeps the start of a question, attributed bot replies, and Clear history.
+  Update to 0.3.6. Deskbot reply URL and Reply delivery now stay saved after a
+  page reload. Clear history clears Recent exchanges and stays empty after a
+  reload. The page loads a fresh script after each update, so a phone does not
+  keep the previous app controls.
 dependencies: []
 path: ""
 defaultUsername: ""

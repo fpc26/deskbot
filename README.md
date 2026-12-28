@@ -33,7 +33,7 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.3.5@sha256:6c016656001c7e390fa6a91c26598e91c958609a9b7d0510fe5028d2e050f808
+ghcr.io/fpc26/deskbot:0.3.6
 ```
 
 ## 3-step setup
@@ -206,8 +206,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.3.5 .
-docker run --rm ghcr.io/fpc26/deskbot:0.3.5 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.3.6 .
+docker run --rm ghcr.io/fpc26/deskbot:0.3.6 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```

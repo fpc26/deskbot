@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from deskbot import audio
+from deskbot import __version__
 from deskbot.auth import (
     auth_mode,
     clear_password,
@@ -44,6 +45,26 @@ COOKIE = "deskbot_session"
 
 app = FastAPI(title="Deskbot", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+@app.middleware("http")
+async def _no_store_ui(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/") or path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _index_html() -> str:
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    stamp = __version__
+    html = html.replace('href="/static/style.css"', f'href="/static/style.css?v={stamp}"')
+    html = html.replace('src="/static/copy.js"', f'src="/static/copy.js?v={stamp}"')
+    html = html.replace('src="/static/app.js"', f'src="/static/app.js?v={stamp}"')
+    return html
 
 
 class PasswordBody(BaseModel):
@@ -91,8 +112,8 @@ def health() -> dict[str, str]:
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+def index() -> Response:
+    return Response(content=_index_html(), media_type="text/html", headers=_NO_STORE)
 
 
 @app.get("/favicon.ico")
