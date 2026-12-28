@@ -154,6 +154,16 @@ function renderMicDiagnostics(status) {
     const device = capture.device_name || capture.device || micName;
     const err = status.last_error || "none";
     $("capture-diag").textContent = `Last capture: ${level}. Device: ${device}. Last error: ${err}.`;
+    $("capture-diag").scrollTop = $("capture-diag").scrollHeight;
+    show("capture-diag", true);
+    show("device-status", true);
+  }
+  if ($("build-footer")) {
+    const digest = status.image_digest ? ` · ${status.image_digest}` : "";
+    $("build-footer").textContent = `Deskbot ${status.version || ""}${digest}`;
+  }
+  if ($("test-speaker")) {
+    $("test-speaker").textContent = status.speaker_playing ? "Stop" : "Test speaker";
   }
   const hint = $("mic-hint");
   if (!hint) return;
@@ -167,9 +177,8 @@ function renderMicDiagnostics(status) {
 
 async function refreshStatus() {
   const status = await api("/api/status");
-  $("status-line").textContent = status.last_error
-    ? `${status.status}: ${status.last_error}`
-    : status.status;
+  const lastLine = (status.last_error || "").trim().split("\n").filter(Boolean).pop();
+  $("status-line").textContent = lastLine ? `${status.status}: ${lastLine}` : status.status;
   renderTranscript(status.transcript || []);
   renderMicDiagnostics(status);
   const settings = await api("/api/settings");
@@ -366,6 +375,7 @@ $("talk").onclick = async () => {
 
 $("test-mic").onclick = async () => {
   $("status-line").textContent = "Testing mic…";
+  if ($("mic-test-result")) $("mic-test-result").textContent = "Recording 3 seconds…";
   try {
     const result = await api("/api/test-mic", { method: "POST", body: "{}" });
     const heard = result.heard ? result.heard : "(nothing)";
@@ -373,20 +383,47 @@ $("test-mic").onclick = async () => {
     $("status-line").textContent = line;
     if ($("mic-test-result")) $("mic-test-result").textContent = line;
     await refreshStatus();
+    if ($("mic-test-result")) $("mic-test-result").textContent = line;
   } catch (err) {
-    $("status-line").textContent = err.message;
-    if ($("mic-test-result")) $("mic-test-result").textContent = err.message;
+    const line = err.message || "Microphone test failed";
+    $("status-line").textContent = line;
+    if ($("mic-test-result")) {
+      $("mic-test-result").textContent = line;
+      $("mic-test-result").scrollTop = $("mic-test-result").scrollHeight;
+    }
     await refreshStatus().catch(() => {});
+    if ($("mic-test-result")) {
+      $("mic-test-result").textContent = line;
+      $("mic-test-result").scrollTop = $("mic-test-result").scrollHeight;
+    }
   }
 };
 
+let speakerRequest = null;
 $("test-speaker").onclick = async () => {
+  if (speakerRequest) {
+    $("test-speaker").textContent = "Test speaker";
+    try {
+      await api("/api/stop-audio", { method: "POST", body: "{}" });
+      $("status-line").textContent = "Speaker test stopped.";
+    } catch (err) {
+      $("status-line").textContent = err.message;
+    }
+    return;
+  }
   $("status-line").textContent = "Testing speaker…";
+  $("test-speaker").textContent = "Stop";
+  speakerRequest = api("/api/test-speaker", { method: "POST", body: "{}" });
   try {
-    await api("/api/test-speaker", { method: "POST", body: "{}" });
-    $("status-line").textContent = "Speaker test finished.";
+    const result = await speakerRequest;
+    $("status-line").textContent = result.stopped ? "Speaker test stopped." : "Speaker test finished.";
   } catch (err) {
-    $("status-line").textContent = err.message;
+    const line = err.message || "Speaker test failed";
+    $("status-line").textContent = line;
+    if ($("mic-test-result")) $("mic-test-result").textContent = line;
+  } finally {
+    speakerRequest = null;
+    $("test-speaker").textContent = "Test speaker";
   }
 };
 

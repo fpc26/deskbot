@@ -1,6 +1,6 @@
 services:
   server:
-    image: ghcr.io/fpc26/deskbot:0.3.2
+    image: ghcr.io/fpc26/deskbot:0.3.3
     restart: "no"
     user: "1000:1000"
     ports:

@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 import httpx
 
-from deskbot import audio, stt, tts
+from deskbot import __version__, audio, stt, tts
 from deskbot.brain import BrainError, ask_brain, handle_utterance
 from deskbot.config import (
     append_transcript,
@@ -57,6 +57,10 @@ class VoicePipeline:
             "gain": 1.0,
         }
         self.last_turn_empty = False
+        self._wake_pause = threading.Event()
+        self._wake_idle = threading.Event()
+        self._wake_idle.set()
+        self.speaker_playing = False
 
     def start(self) -> None:
         self._stop.clear()
@@ -95,15 +99,20 @@ class VoicePipeline:
             "playback_name": audio.device_label(playback, "playback"),
             "last_capture": dict(self.last_capture),
             "last_turn_empty": self.last_turn_empty,
+            "version": __version__,
+            "image_digest": _image_digest(),
+            "speaker_playing": self.speaker_playing,
         }
 
     def run_turn(self, source: str = "ptt", wav_path: Path | None = None) -> dict[str, str]:
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("A voice turn is already running")
         try:
+            self._pause_wake_capture()
             return self._run_turn_locked(source, wav_path)
         finally:
             self.status = "idle" if self.status != "test" else "test"
+            self._resume_wake_capture()
             self._lock.release()
 
     def test_mic(self) -> dict[str, Any]:
@@ -114,6 +123,7 @@ class VoicePipeline:
         with self._lock:
             self.status = "testing-mic"
             try:
+                self._pause_wake_capture()
                 audio.record_seconds(device, 3.0, path)
                 pcm, _rate, _ch = read_wav(path)
                 heard = stt.transcribe(path)
@@ -122,11 +132,15 @@ class VoicePipeline:
                 self._remember_capture(device, pcm, heard, gain)
                 self.last_error = ""
                 if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
-                    audio.play_wav(path, playback, settings["volume"])
-            except Exception as exc:  # noqa: BLE001 - surface to UI/status
-                self.last_error = _short_audio_error(exc)
+                    try:
+                        audio.play_wav(path, playback, settings["volume"], timeout=5.0)
+                    except Exception as play_exc:  # noqa: BLE001 - capture result still returns
+                        self.last_error = str(play_exc)
+            except Exception as exc:  # noqa: BLE001 - surface exact arecord stderr
+                self.last_error = str(exc).strip() or "Microphone test failed"
                 raise RuntimeError(self.last_error) from exc
             finally:
+                self._resume_wake_capture()
                 self.status = "test" if os.environ.get("TEST_MODE", "").strip() in ("1", "true", "yes") else "idle"
         return {
             "ok": True,
@@ -139,22 +153,43 @@ class VoicePipeline:
         }
 
     def test_speaker(self) -> dict[str, Any]:
+        if self.speaker_playing or audio.playback_active():
+            self.stop_audio()
+            return {"ok": True, "stopped": True, "phrase": TEST_PHRASE}
         settings = load_settings()
         playback = audio.resolve_device(settings["playback_device"], "playback")
         path = Path("/tmp/deskbot_desk_speakertest.wav")
         with self._lock:
             self.status = "testing-speaker"
+            self.speaker_playing = True
             try:
+                self._pause_wake_capture()
                 tts.synthesize(TEST_PHRASE, path)
                 if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
-                    audio.play_wav(path, playback, settings["volume"])
+                    audio.play_wav(
+                        path,
+                        playback,
+                        settings["volume"],
+                        timeout=audio.TEST_SPEAKER_TIMEOUT,
+                    )
                 self.last_error = ""
             except Exception as exc:  # noqa: BLE001
-                self.last_error = _short_audio_error(exc)
+                if str(exc) == "Playback stopped":
+                    self.last_error = ""
+                    return {"ok": True, "stopped": True, "phrase": TEST_PHRASE}
+                self.last_error = str(exc).strip() or "Speaker test failed"
                 raise RuntimeError(self.last_error) from exc
             finally:
+                audio.stop_playback()
+                self.speaker_playing = False
+                self._resume_wake_capture()
                 self.status = "test" if os.environ.get("TEST_MODE", "").strip() in ("1", "true", "yes") else "idle"
-        return {"ok": True, "device": playback, "phrase": TEST_PHRASE}
+        return {"ok": True, "stopped": False, "device": playback, "phrase": TEST_PHRASE}
+
+    def stop_audio(self) -> dict[str, bool]:
+        audio.stop_playback()
+        self.speaker_playing = False
+        return {"ok": True, "stopped": True}
 
     def speak_incoming(self, phrase: str, chime: bool = True) -> None:
         settings = load_settings()
@@ -163,6 +198,7 @@ class VoicePipeline:
         if not acquired:
             return
         try:
+            self._pause_wake_capture()
             self.status = "speaking"
             if chime:
                 chime_path = Path("/tmp/deskbot_desk_chime.wav")
@@ -176,6 +212,7 @@ class VoicePipeline:
             append_transcript("", phrase)
         finally:
             self.status = "idle" if self.status != "test" else "test"
+            self._resume_wake_capture()
             self._lock.release()
 
     def speak_text(self, phrase: str) -> dict[str, Any]:
@@ -183,11 +220,15 @@ class VoicePipeline:
         playback = audio.resolve_device(settings["playback_device"], "playback")
         path = Path("/tmp/deskbot_desk_confirm.wav")
         with self._lock:
-            self.status = "speaking"
-            tts.synthesize(phrase, path)
-            if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
-                audio.play_wav(path, playback, settings["volume"])
-            self.status = "idle" if self.status != "test" else "test"
+            self._pause_wake_capture()
+            try:
+                self.status = "speaking"
+                tts.synthesize(phrase, path)
+                if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
+                    audio.play_wav(path, playback, settings["volume"])
+            finally:
+                self.status = "idle" if self.status != "test" else "test"
+                self._resume_wake_capture()
         return {"ok": True, "phrase": phrase}
 
     def request_ptt(self) -> None:
@@ -243,10 +284,24 @@ class VoicePipeline:
         except Exception:
             pass
 
+    def _pause_wake_capture(self) -> None:
+        self._wake_pause.set()
+        audio.release_capture_device()
+        self._wake_idle.wait(timeout=3)
+
+    def _resume_wake_capture(self) -> None:
+        self._wake_pause.clear()
+
     def _wake_loop(self) -> None:
         while not self._stop.is_set():
+            if self._wake_pause.is_set():
+                self._wake_idle.set()
+                self._stop.wait(0.1)
+                continue
+            self._wake_idle.clear()
             settings = load_settings()
             if not settings.get("wake_enabled"):
+                self._wake_idle.set()
                 if self._ptt.wait(timeout=0.4):
                     self._ptt.clear()
                     self._safe_turn("ptt")
@@ -264,6 +319,8 @@ class VoicePipeline:
         chunk_bytes = int(audio.SAMPLE_RATE * audio.CHUNK_MS / 1000) * 2
         try:
             while not self._stop.is_set():
+                if self._wake_pause.is_set():
+                    return
                 latest = load_settings()
                 if not latest.get("wake_enabled"):
                     return
@@ -272,8 +329,12 @@ class VoicePipeline:
                     stream.kill()
                     self._safe_turn("ptt")
                     return
-                chunk = stream.read(chunk_bytes)
+                chunk = stream.read(chunk_bytes, timeout=0.4)
                 if not chunk:
+                    if self._wake_pause.is_set() or self._stop.is_set():
+                        return
+                    if stream.poll() is None:
+                        continue
                     raise RuntimeError(stream.error or "Microphone stream ended")
                 boosted, _gain = normalize_peak(chunk)
                 heard = ""
@@ -286,12 +347,8 @@ class VoicePipeline:
                     self._safe_turn("wake")
                     return
         finally:
-            if stream.poll() is None:
-                stream.kill()
-            try:
-                stream.wait(timeout=2)
-            except Exception:
-                pass
+            stream.close()
+            self._wake_idle.set()
 
     def _remember_capture(self, device: str, pcm: bytes, heard: str, gain: float) -> None:
         self.last_capture = {
@@ -365,10 +422,11 @@ class VoicePipeline:
                     self.last_error = str(exc)
 
 
-def _short_audio_error(exc: BaseException) -> str:
-    lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
-    useful = [line for line in lines if not line.startswith("ALSA lib")]
-    return useful[-1] if useful else str(exc)
+def _image_digest() -> str:
+    raw = (os.environ.get("DESKBOT_IMAGE_DIGEST") or "").strip()
+    if raw.startswith("sha256:"):
+        raw = raw.split(":", 1)[1]
+    return raw[:12]
 
 
 def _chime_pcm() -> bytes:

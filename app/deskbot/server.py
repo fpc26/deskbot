@@ -276,6 +276,12 @@ def test_speaker(request: Request) -> dict[str, Any]:
         raise HTTPException(500, str(exc)) from exc
 
 
+@app.post("/api/stop-audio")
+def stop_audio(request: Request) -> dict[str, bool]:
+    _require_auth(request)
+    return pipeline.stop_audio()
+
+
 def _require_auth(request: Request) -> None:
     if auth_mode() == "umbrel":
         return

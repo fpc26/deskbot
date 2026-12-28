@@ -5,12 +5,15 @@ from pathlib import Path
 import struct
 
 from deskbot.audio import (
+    capture_control_names,
     card_index,
     list_devices,
     parse_capture_controls,
     pick_usb_device,
     speech_threshold,
 )
+
+
 from deskbot.auth import password_is_set, session_valid, set_password, verify_password, create_session
 from deskbot.wake import phrase_detected, strip_phrase, wake_grammar
 from deskbot.wavutil import (
@@ -126,8 +129,11 @@ def test_quiet_capture_still_returns_full_buffer(monkeypatch, tmp_path: Path) ->
     class FakeStream:
         error = ""
 
-        def read(self, _nbytes: int) -> bytes:
+        def read(self, _nbytes: int, timeout: float | None = None) -> bytes:
             return chunks.pop(0) if chunks else b""
+
+        def poll(self) -> int | None:
+            return None if chunks else 0
 
         def close(self) -> None:
             return None
@@ -158,6 +164,11 @@ Simple mixer control 'Headset',0
   Capabilities: cswitch cswitch-joined
 """
     assert parse_capture_controls(sample) == ["Mic", "Capture", "Headset"]
+    scontrols = """
+Simple mixer control 'PCM',0
+Simple mixer control 'Headset',0
+"""
+    assert capture_control_names(scontrols, sample) == ["Headset", "Mic", "Capture"]
     assert card_index("plughw:1,0") == "1"
     assert card_index("hw:2,0") == "2"
 
@@ -200,3 +211,35 @@ card 1: USB [Jabra SPEAK 510 USB], device 0: USB Audio [USB Audio]
     calls.clear()
     assert pick_usb_device("playback") == "plughw:1,0"
     assert calls == ["aplay"]
+
+
+def test_play_wav_kills_a_hung_player(monkeypatch, tmp_path: Path) -> None:
+    from deskbot import audio
+
+    path = write_wav(tmp_path / "tone.wav", b"\x00\x00" * 160, 16000)
+    killed = {"count": 0}
+
+    class Proc:
+        returncode = None
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            killed["count"] += 1
+            self.returncode = -9
+
+        def wait(self, timeout=2):
+            return self.returncode
+
+        def communicate(self, timeout=1):
+            return "", ""
+
+    monkeypatch.setattr(audio.subprocess, "Popen", lambda *args, **kwargs: Proc())
+    monkeypatch.setattr(audio, "release_capture_device", lambda: None)
+    try:
+        audio.play_wav(path, "default", timeout=0.2)
+        raise AssertionError("hung playback should stop")
+    except RuntimeError as exc:
+        assert "Playback stopped" in str(exc)
+    assert killed["count"] >= 1

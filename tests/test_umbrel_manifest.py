@@ -15,7 +15,13 @@ def test_store_and_app_ids() -> None:
     manifest = _read(ROOT / "deskbot-voice" / "umbrel-app.yml")
     assert "id: deskbot-voice" in manifest
     assert "name: Deskbot" in manifest
-    assert 'version: "0.3.2"' in manifest
+    assert 'version: "0.3.3"' in manifest
+    agents = _read(ROOT / "AGENTS.md")
+    contributing = _read(ROOT / "CONTRIBUTING.md")
+    assert "Never republish" in agents
+    assert "Never republish" in contributing
+    workflow = _read(ROOT / ".github" / "workflows" / "ci.yml")
+    assert "scripts/check_release_tag.py" in workflow
     assert "submitter: fpc26" in manifest
     assert "developer: fpc26" in manifest
     assert "submission: https://github.com/fpc26" in manifest
@@ -45,7 +51,7 @@ def test_compose_uses_app_proxy_and_app_data_dir() -> None:
     assert "APP_PORT: 8080" in compose
     assert "${APP_DATA_DIR}/data" in compose
     assert "build:" not in compose
-    assert "ghcr.io/fpc26/deskbot:0.3.2" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.3" in compose
     assert "/dev/snd" in compose
 
 
@@ -67,6 +73,9 @@ def test_setup_page_hides_qr_until_more() -> None:
     assert 'id="capture-diag"' in html
     assert 'id="device-status"' in html
     assert "Mic level was very low" in _read(ROOT / "app" / "deskbot" / "static" / "app.js")
+    assert "no capture yet" in html
+    assert 'id="build-footer"' in html
+    assert "image_digest" in _read(ROOT / "app" / "deskbot" / "static" / "app.js")
     assert "Show setup QR" in html
     assert "Use a local model" not in html
     assert "openai_api_key" not in html
@@ -81,7 +90,7 @@ def test_standalone_compose_has_no_umbrel_vars() -> None:
     assert "APP_DATA_DIR" not in compose
     assert "app_proxy" not in compose
     assert "AUTH_MODE: standalone" in compose
-    assert "ghcr.io/fpc26/deskbot:0.3.2" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.3" in compose
 
 
 def test_mit_license_and_third_party_notices() -> None:

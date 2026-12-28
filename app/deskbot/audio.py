@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import os
 import re
+import selectors
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -31,14 +33,22 @@ SILENCE_HANG_SECONDS = float(os.environ.get("SILENCE_HANG_SECONDS", "1.2"))
 MAX_SECONDS = float(os.environ.get("RECORD_MAX_SECONDS", "12"))
 NOISE_WINDOW_MS = 300
 MIN_SPEECH_THRESHOLD = 80.0
-CAPTURE_PERCENT = 90
+CAPTURE_PERCENT = 100
+PLAYBACK_HARD_TIMEOUT = 60.0
+TEST_SPEAKER_TIMEOUT = 5.0
 
 _CARD_RE = re.compile(
     r"^card\s+(\d+):\s+(\S+)\s+\[([^\]]+)\],\s+device\s+(\d+):\s+(.+)$"
 )
 _CONTROL_RE = re.compile(r"^Simple mixer control '([^']+)'")
 _USB_HINTS = ("usb", "jabra", "speak")
-_NATIVE_FORMATS = ((48000, 2), (48000, 1), (44100, 2), (44100, 1))
+# Jabra SPEAK 510 capture is reliable at 16 kHz or 48 kHz mono through plughw.
+_NATIVE_FORMATS = ((48000, 1), (16000, 1), (48000, 2), (44100, 1))
+_play_lock = threading.Lock()
+_play_proc: subprocess.Popen[str] | None = None
+_play_stop = threading.Event()
+_live_captures: list["CaptureStream"] = []
+_capture_lock = threading.Lock()
 
 
 def _run(cmd: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
@@ -154,11 +164,37 @@ def parse_capture_controls(amixer_text: str) -> list[str]:
     return controls
 
 
+def parse_scontrol_names(scontrols_text: str) -> list[str]:
+    names = []
+    for line in (scontrols_text or "").splitlines():
+        match = _CONTROL_RE.search(line.strip())
+        if match:
+            names.append(match.group(1))
+    return names
+
+
+def capture_control_names(scontrols_text: str, amixer_text: str) -> list[str]:
+    """Every Mic/Capture/Headset control, plus any control with a capture capability."""
+    chosen: list[str] = []
+    seen: set[str] = set()
+    for name in parse_scontrol_names(scontrols_text) + parse_capture_controls(amixer_text):
+        if name in seen:
+            continue
+        if _name_is_capture(name) or name in parse_capture_controls(amixer_text):
+            seen.add(name)
+            chosen.append(name)
+    return chosen
+
+
+def _name_is_capture(name: str) -> bool:
+    lowered = name.lower()
+    return any(hint in lowered for hint in ("mic", "capture", "headset"))
+
+
 def _is_capture_control(name: str, caps: str) -> bool:
     if "cvolume" in caps or "cswitch" in caps:
         return True
-    lowered = name.lower()
-    return any(hint in lowered for hint in ("mic", "capture", "headset", "input"))
+    return _name_is_capture(name)
 
 
 def prepare_capture(device: str) -> list[str]:
@@ -171,13 +207,20 @@ def prepare_capture(device: str) -> list[str]:
         print(f"capture mixer: no ALSA card for {device or 'default'}", flush=True)
         return []
     listing = _run(["amixer", "-c", str(card)])
-    if listing.returncode != 0:
-        err = (listing.stderr or listing.stdout or "amixer failed").strip()
+    scontrols = _run(["amixer", "-c", str(card), "scontrols"])
+    contents = _run(["amixer", "-c", str(card), "contents"])
+    if listing.returncode != 0 and scontrols.returncode != 0:
+        err = (listing.stderr or listing.stdout or scontrols.stderr or "amixer failed").strip()
         print(f"capture mixer card {card}: {err}", flush=True)
         return []
+    print(f"capture mixer card {card} scontrols: {(scontrols.stdout or '').strip()}", flush=True)
     changed: list[str] = []
-    for name in parse_capture_controls(listing.stdout or ""):
+    for name in capture_control_names(scontrols.stdout or "", listing.stdout or ""):
         result = _set_capture_control(card, name)
+        if result:
+            changed.append(result)
+    for raw_name in _raw_capture_names(contents.stdout or ""):
+        result = _set_raw_capture(card, raw_name, contents.stdout or "")
         if result:
             changed.append(result)
     if changed:
@@ -185,6 +228,53 @@ def prepare_capture(device: str) -> list[str]:
     else:
         print(f"capture mixer card {card}: no capture controls changed", flush=True)
     return changed
+
+
+def _raw_capture_names(contents: str) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    for line in contents.splitlines():
+        match = re.search(r"name='([^']+)'", line)
+        if not match:
+            continue
+        name = match.group(1)
+        lowered = name.lower()
+        if "capture" not in lowered and "mic" not in lowered:
+            continue
+        if name in seen:
+            continue
+        seen.add(name)
+        names.append(name)
+    return names
+
+
+def _set_raw_capture(card: str, name: str, contents: str) -> str:
+    lowered = name.lower()
+    if "switch" in lowered:
+        cmd = ["amixer", "-c", str(card), "cset", f"name={name}", "on"]
+    elif "volume" in lowered:
+        limit = _volume_limit(contents, name)
+        cmd = ["amixer", "-c", str(card), "cset", f"name={name}", str(limit)]
+    else:
+        return ""
+    result = _run(cmd)
+    if result.returncode != 0:
+        return ""
+    summary = " ".join((result.stdout or "").split())
+    return f"{name} raw on ({summary[:120]})"
+
+
+def _volume_limit(contents: str, name: str) -> int:
+    block = contents.split(f"name='{name}'", 1)[-1]
+    match = re.search(r"max=(\d+)", block)
+    if match:
+        return int(match.group(1))
+    values = re.search(r"values=([0-9,-]+)", block)
+    if values:
+        parts = [int(part) for part in values.group(1).split(",") if part.lstrip("-").isdigit()]
+        if parts:
+            return max(parts)
+    return 7
 
 
 def _set_capture_control(card: str, name: str) -> str:
@@ -235,9 +325,11 @@ def record_until_silence(
     noise_ms = 0
     try:
         while time.time() - started < max_seconds:
-            chunk = stream.read(chunk_bytes)
+            chunk = stream.read(chunk_bytes, timeout=1.0)
             if not chunk:
-                break
+                if stream.poll() is not None:
+                    break
+                continue
             frames.append(chunk)
             if threshold is None:
                 noise_chunks.append(chunk)
@@ -267,7 +359,7 @@ def record_until_silence(
     pcm = b"".join(frames)
     if not pcm:
         detail = stream.error or "no samples"
-        raise RuntimeError(f"Microphone captured no audio ({detail})")
+        raise RuntimeError(detail)
     if not heard_speech:
         print("capture: no speech crossed the threshold; sending the whole buffer to Vosk", flush=True)
     target = out_path or Path("/tmp/deskbot_desk_capture.wav")
@@ -275,16 +367,20 @@ def record_until_silence(
 
 
 def record_seconds(device: str, seconds: float, out_path: Path) -> Path:
+    stop_playback()
     stream = open_capture_stream(device)
     chunk_bytes = int(SAMPLE_RATE * CHUNK_MS / 1000) * 2
     needed = int(SAMPLE_RATE * max(0.2, seconds)) * 2
     frames: list[bytes] = []
     got = 0
+    deadline = time.time() + max(1.0, seconds) + 1.5
     try:
-        while got < needed:
-            chunk = stream.read(chunk_bytes)
+        while got < needed and time.time() < deadline:
+            chunk = stream.read(chunk_bytes, timeout=1.0)
             if not chunk:
-                break
+                if stream.poll() is not None:
+                    break
+                continue
             frames.append(chunk)
             got += len(chunk)
     finally:
@@ -292,31 +388,83 @@ def record_seconds(device: str, seconds: float, out_path: Path) -> Path:
     raw = b"".join(frames)
     if not raw:
         detail = stream.error or "no samples"
-        raise RuntimeError(f"Microphone captured no audio ({detail})")
+        raise RuntimeError(detail if "arecord" in detail or "ALSA" in detail else f"Microphone captured no audio ({detail})")
     return write_wav(out_path, raw[:needed] if len(raw) > needed else raw, SAMPLE_RATE, CHANNELS)
 
 
-def play_wav(path: Path, device: str, volume: int = 100) -> None:
+def release_capture_device() -> None:
+    """Close every live arecord so playback or a new capture can open the card."""
+    with _capture_lock:
+        streams = list(_live_captures)
+    for stream in streams:
+        stream.close()
+
+
+def playback_active() -> bool:
+    with _play_lock:
+        proc = _play_proc
+    return proc is not None and proc.poll() is None
+
+
+def stop_playback() -> None:
+    """Kill the current aplay. A second press of Test speaker uses this."""
+    global _play_proc
+    _play_stop.set()
+    with _play_lock:
+        proc = _play_proc
+        _play_proc = None
+    _kill_proc(proc)
+
+
+def play_wav(
+    path: Path,
+    device: str,
+    volume: int = 100,
+    timeout: float | None = None,
+) -> None:
+    """Play a clip once. Never retries. A hard timeout kills aplay."""
+    release_capture_device()
     play_path = path
     if volume < 100:
         pcm, rate, _channels = read_wav(path)
         scaled = apply_volume(pcm, volume)
         play_path = path.with_name(path.stem + "_vol.wav")
         write_wav(play_path, scaled, rate, 1)
-    try:
-        timeout = max(30.0, wav_duration_seconds(play_path) + 15.0)
-    except Exception:
-        timeout = 60.0
+    if timeout is None:
+        try:
+            timeout = min(PLAYBACK_HARD_TIMEOUT, max(2.0, wav_duration_seconds(play_path) + 1.5))
+        except Exception:
+            timeout = TEST_SPEAKER_TIMEOUT
     cmd = ["aplay", "-q"]
     if device and device != "default":
         cmd += ["-D", device]
     cmd.append(str(play_path))
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-    if result.returncode != 0:
-        raise RuntimeError((result.stderr or "aplay failed").strip())
+    _play_stop.clear()
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    global _play_proc
+    with _play_lock:
+        _play_proc = proc
+    deadline = time.time() + max(0.2, float(timeout))
+    try:
+        while proc.poll() is None:
+            if _play_stop.is_set() or time.time() >= deadline:
+                _kill_proc(proc)
+                if _play_stop.is_set():
+                    raise RuntimeError("Playback stopped")
+                raise RuntimeError(f"Playback stopped after {timeout:.0f}s")
+            time.sleep(0.05)
+        _out, err = proc.communicate(timeout=1)
+        if proc.returncode not in (0, None, -15, -9):
+            raise RuntimeError((err or "aplay failed").strip() or "aplay failed")
+    finally:
+        with _play_lock:
+            if _play_proc is proc:
+                _play_proc = None
+        _kill_proc(proc)
 
 
 def open_capture_stream(device: str) -> "CaptureStream":
+    stop_playback()
     prepare_capture(device)
     return CaptureStream(device)
 
@@ -331,20 +479,37 @@ class CaptureStream:
         self._rate = SAMPLE_RATE
         self._channels = 1
         self._pending = b""
-        self._start_preferred()
+        self._stderr = bytearray()
+        with _capture_lock:
+            _live_captures.append(self)
+        try:
+            self._start_preferred()
+        except Exception:
+            self.close()
+            raise
 
     def _start_preferred(self) -> None:
+        self._stderr = bytearray()
+        self.error = ""
         self._proc = _spawn_arecord(self.device, SAMPLE_RATE, 1)
-        probe = self._read_raw(int(SAMPLE_RATE * CHUNK_MS / 1000) * 2)
+        self._drain_stderr()
+        probe = self._read_raw(int(SAMPLE_RATE * CHUNK_MS / 1000) * 2, timeout=2.0)
         if probe:
             self._pending = probe
             return
-        self.error = _proc_error(self._proc)
-        self.close()
+        errors: list[str] = []
+        first_error = self._capture_error()
+        if first_error:
+            errors.append(first_error)
+        self.error = first_error
+        self._stop_proc()
         for rate, channels in _NATIVE_FORMATS:
+            self._stderr = bytearray()
+            self.error = ""
             self._proc = _spawn_arecord(self.device, rate, channels)
+            self._drain_stderr()
             need = int(rate * CHUNK_MS / 1000) * channels * 2
-            probe = self._read_raw(need)
+            probe = self._read_raw(need, timeout=2.0)
             if probe:
                 self._rate = rate
                 self._channels = channels
@@ -356,11 +521,14 @@ class CaptureStream:
                 )
                 self.error = ""
                 return
-            self.error = _proc_error(self._proc) or self.error
-            self.close()
-        raise RuntimeError(self.error or "arecord failed")
+            next_error = self._capture_error()
+            if next_error and next_error not in errors:
+                errors.append(next_error)
+            self.error = next_error or self.error
+            self._stop_proc()
+        raise RuntimeError("\n".join(errors) or "arecord failed")
 
-    def read(self, nbytes: int) -> bytes:
+    def read(self, nbytes: int, timeout: float | None = None) -> bytes:
         out = b""
         if self._pending:
             take = self._pending[:nbytes]
@@ -368,13 +536,13 @@ class CaptureStream:
             out += take
         while len(out) < nbytes:
             if self._channels == 1 and self._rate == SAMPLE_RATE:
-                chunk = self._read_raw(nbytes - len(out))
+                chunk = self._read_raw(nbytes - len(out), timeout=timeout)
                 if not chunk:
                     break
                 out += chunk
                 continue
             native_bytes = int(self._rate * CHUNK_MS / 1000) * self._channels * 2
-            chunk = self._read_raw(native_bytes)
+            chunk = self._read_raw(native_bytes, timeout=timeout)
             if not chunk:
                 break
             converted = _to_mono_16k(chunk, self._rate, self._channels)
@@ -384,17 +552,22 @@ class CaptureStream:
                 self._pending += converted[need:]
         return out
 
-    def close(self) -> None:
+    def _stop_proc(self) -> None:
         proc = self._proc
         self._proc = None
-        if proc is None:
-            return
-        if proc.poll() is None:
-            proc.kill()
-        try:
-            proc.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            proc.terminate()
+        _kill_proc(proc)
+
+    def _capture_error(self) -> str:
+        _kill_proc(self._proc)
+        time.sleep(0.1)
+        return self.error or self._stderr.decode("utf-8", "replace").strip()
+
+    def close(self) -> None:
+        with _capture_lock:
+            if self in _live_captures:
+                _live_captures.remove(self)
+        self._stop_proc()
+        time.sleep(0.15)
 
     def kill(self) -> None:
         self.close()
@@ -409,11 +582,37 @@ class CaptureStream:
             return 0
         return self._proc.wait(timeout=timeout)
 
-    def _read_raw(self, nbytes: int) -> bytes:
+    def _drain_stderr(self) -> None:
+        proc = self._proc
+        if proc is None or proc.stderr is None:
+            return
+
+        def _reader() -> None:
+            try:
+                data = proc.stderr.read() if proc.stderr is not None else b""
+            except Exception:
+                data = b""
+            if data:
+                self._stderr.extend(data)
+                self.error = self._stderr.decode("utf-8", "replace").strip()
+
+        threading.Thread(target=_reader, daemon=True).start()
+
+    def _read_raw(self, nbytes: int, timeout: float | None = None) -> bytes:
         proc = self._proc
         if proc is None or proc.stdout is None:
             return b""
-        return proc.stdout.read(nbytes) or b""
+        if timeout is None:
+            return proc.stdout.read(nbytes) or b""
+        selector = selectors.DefaultSelector()
+        try:
+            selector.register(proc.stdout, selectors.EVENT_READ)
+            ready = selector.select(timeout)
+            if not ready:
+                return b""
+            return proc.stdout.read(nbytes) or b""
+        finally:
+            selector.close()
 
 
 def _spawn_arecord(device: str, rate: int, channels: int) -> subprocess.Popen[bytes]:
@@ -451,6 +650,16 @@ def _proc_error(proc: subprocess.Popen[bytes] | None) -> str:
     if isinstance(err, bytes):
         return err.decode("utf-8", "replace").strip()
     return str(err or "").strip()
+
+
+def _kill_proc(proc: subprocess.Popen | None) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    proc.kill()
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
 
 
 def _looks_usb(text: str) -> str:

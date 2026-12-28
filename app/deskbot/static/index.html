@@ -31,6 +31,7 @@
         <button id="talk" type="button">Push to talk</button>
         <p class="hint">Say hey deskbot, or press the button. Speech stays on this device.</p>
         <p id="mic-hint" class="hint hidden"></p>
+        <p id="build-footer" class="hint"></p>
       </div>
 
       <div class="card" id="connect-card">
@@ -79,8 +80,8 @@
         <label>Wake phrase <input id="wake_phrase" type="text" /></label>
         <label>Microphone <select id="capture_device"></select></label>
         <label>Speaker <select id="playback_device"></select></label>
-        <p id="device-status" class="hint"></p>
-        <p id="capture-diag" class="hint"></p>
+        <p id="device-status" class="hint">Mic: checking. Speaker: checking.</p>
+        <p id="capture-diag" class="hint">Last capture: no capture yet. Last error: none.</p>
         <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
         <div class="row">
           <button id="test-mic" type="button">Test mic</button>

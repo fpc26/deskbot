@@ -75,6 +75,11 @@ button.text-link {
 #transcript { padding-left: 18px; }
 #transcript li { margin: 8px 0; }
 #more { margin-top: 12px; }
+#mic-test-result, #capture-diag {
+  white-space: pre-wrap;
+  max-height: 12rem;
+  overflow: auto;
+}
 .step { margin: 16px 0 8px; }
 textarea[readonly] {
   user-select: text;
