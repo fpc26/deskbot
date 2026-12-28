@@ -10,7 +10,7 @@ services:
       PROXY_AUTH_WHITELIST: "/api/reply"
 
   server:
-    image: ghcr.io/fpc26/deskbot:0.3.5
+    image: ghcr.io/fpc26/deskbot:0.3.5@sha256:6c016656001c7e390fa6a91c26598e91c958609a9b7d0510fe5028d2e050f808
     restart: on-failure
     user: "1000:1000"
     group_add:
@@ -25,5 +25,5 @@ services:
       AUTH_MODE: umbrel
       PORT: "8080"
       SETUP_PORT: "8747"
-      DESKBOT_IMAGE_DIGEST: ""
+      DESKBOT_IMAGE_DIGEST: "6c016656001c"
     mem_limit: 1g
