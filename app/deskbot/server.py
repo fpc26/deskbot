@@ -174,7 +174,10 @@ def get_settings(request: Request) -> dict[str, Any]:
 def connect_start(request: Request) -> dict[str, str]:
     _require_auth(request)
     secrets = ensure_connect_secrets()
-    return {"bot_connect_message": bot_connect_message(secrets["webhook_secret"])}
+    return {
+        "bot_connect_message": bot_connect_message(),
+        "signing_key": secrets["webhook_secret"],
+    }
 
 
 @app.post("/api/connect-bot")

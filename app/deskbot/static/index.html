@@ -34,14 +34,26 @@
         </div>
         <div id="connect-done" class="hidden">
           <p id="connected-label">Connected</p>
+          <p id="clipboard-note" class="hint hidden">Copied keys stay in your clipboard.</p>
+          <button id="clear-clipboard" type="button" class="secondary hidden">Clear clipboard</button>
           <button id="disconnect-btn" type="button" class="text-link">Disconnect</button>
         </div>
         <div id="connect-flow" class="hidden">
           <h2>Connect my Grok Bot</h2>
-          <p class="hint">Copy this message into your Grok Bot chat, then paste the webhook URL it sends back.</p>
+          <p class="step"><strong>1.</strong> Copy message, paste into your Grok Bot chat.</p>
           <textarea id="bot-message" rows="12" readonly></textarea>
-          <button id="copy-bot" type="button">Copy</button>
-          <label>Paste the webhook URL
+          <button id="copy-bot" type="button">Copy message</button>
+          <p class="step"><strong>2.</strong> When your bot shows a secure key card, tap Copy key here and paste it into that card.</p>
+          <label>Signing key
+            <input id="signing-key" type="password" readonly autocomplete="off" />
+          </label>
+          <div class="row">
+            <button id="copy-key" type="button">Copy key</button>
+            <button id="toggle-key" type="button" class="secondary">Show</button>
+          </div>
+          <p class="hint">Paste the key only into the secure card, never into the chat.</p>
+          <p class="step"><strong>3.</strong> Paste the webhook URL your bot sends back.</p>
+          <label>Webhook URL
             <textarea id="bot-paste" rows="3" placeholder="https://api2.cursor.sh/automations/webhook/…"></textarea>
           </label>
           <button id="save-bot" type="button">Save webhook URL</button>

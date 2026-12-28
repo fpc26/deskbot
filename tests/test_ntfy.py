@@ -42,13 +42,16 @@ def test_ensure_connect_secrets_persists(tmp_path: Path) -> None:
     assert first["ntfy_topic"].startswith("deskbot-")
 
 
-def test_bot_message_is_self_contained() -> None:
+def test_bot_message_is_self_contained_and_omits_secret() -> None:
     secret = "ab" * 32
-    message = bot_connect_message(secret)
+    message = bot_connect_message()
     assert "routine named Deskbot" in message
     assert "X-Deskbot-Signature" in message
     assert 't=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">' in message
-    assert secret in message
+    assert "DESKBOT_SIGNING_SECRET" in message
+    assert "secure" in message.lower()
+    assert "secret card" in message
+    assert secret not in message
     assert "reply_to" in message
     assert "curl" in message
     assert "Content-Type text/plain" in message

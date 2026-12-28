@@ -90,6 +90,9 @@ function renderConnect(settings, status) {
     } else {
       $("connected-label").textContent = "Connected";
     }
+    const showClipboard = test.state === "ok" || test.state === "waiting";
+    show("clipboard-note", showClipboard);
+    show("clear-clipboard", showClipboard);
     return;
   }
   show("connect-done", false);
@@ -155,6 +158,9 @@ $("connect-btn").onclick = async () => {
   try {
     const info = await api("/api/connect-start", { method: "POST", body: "{}" });
     $("bot-message").value = info.bot_connect_message || "";
+    $("signing-key").value = info.signing_key || "";
+    $("signing-key").type = "password";
+    $("toggle-key").textContent = "Show";
     show("connect-idle", false);
     show("connect-done", false);
     show("connect-flow", true);
@@ -173,6 +179,33 @@ $("copy-bot").onclick = async () => {
   } catch (_err) {
     $("bot-message").select();
     $("bot-status").textContent = "Select the message and copy it.";
+  }
+};
+
+$("copy-key").onclick = async () => {
+  const text = $("signing-key").value;
+  try {
+    await navigator.clipboard.writeText(text);
+    $("bot-status").textContent = "Key copied. Paste it only into the secure card, never into the chat.";
+  } catch (_err) {
+    $("signing-key").type = "text";
+    $("signing-key").select();
+    $("bot-status").textContent = "Select the key and copy it.";
+  }
+};
+
+$("toggle-key").onclick = () => {
+  const hidden = $("signing-key").type === "password";
+  $("signing-key").type = hidden ? "text" : "password";
+  $("toggle-key").textContent = hidden ? "Hide" : "Show";
+};
+
+$("clear-clipboard").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText("");
+    $("clipboard-note").textContent = "Clipboard cleared.";
+  } catch (_err) {
+    $("clipboard-note").textContent = "Could not clear the clipboard. Clear it yourself.";
   }
 };
 

@@ -32,16 +32,19 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.3.0
+ghcr.io/fpc26/deskbot:0.3.1
 ```
 
 ## 3-step setup
 
 1. **Install** Deskbot (Umbrel or the standalone script below).
-2. **Connect.** Open the page and tap **Connect my Grok Bot**. Copy the one
-   message into your Grok Bot chat.
-3. **Paste.** Paste the webhook URL the bot sends back. Deskbot sends a signed
-   test request and speaks the reply when it arrives.
+2. **Connect.** Open the page and tap **Connect my Grok Bot**. Copy the message
+   into your Grok Bot chat. The message does not contain the signing key.
+3. **Key and URL.** When the bot shows a secure key card, tap **Copy key** and
+   paste the key only into that card, never into the chat. Then paste the
+   webhook URL the bot sends back. Deskbot sends a signed test request and
+   speaks the reply when it arrives. Copied keys stay in the clipboard; use
+   **Clear clipboard** after a successful test.
 
 Then say `hey deskbot`, or press Push to talk. Deskbot says `On it.` and later
 speaks the bot's answer.
@@ -111,10 +114,13 @@ port 8747 and keeps state in `./data`.
 
 ## Connect my Grok Bot
 
-On Connect, the device creates a signing secret and a reply topic, then shows
-one message to paste into the bot chat. The bot is asked to create a routine
-named Deskbot with a webhook trigger. Each request is signed in
-`X-Deskbot-Signature` as `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`.
+On Connect, the device creates a signing secret and a reply topic. The copyable
+message asks the bot to request the signing key with a secure secret card and
+save it as `DESKBOT_SIGNING_SECRET`. The key is shown masked on the Connect
+screen, with Show and Copy key. Paste that key only into the secure card, never
+into the chat. The bot then creates a routine named Deskbot with a webhook
+trigger. Each request is signed in `X-Deskbot-Signature` as
+`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`.
 The body is compact JSON `{"text":"...","reply_to":"https://ntfy.sh/<topic>"}`.
 
 Grok Bot webhook routines only acknowledge that a run started, so the bot posts
@@ -155,8 +161,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.3.0 .
-docker run --rm ghcr.io/fpc26/deskbot:0.3.0 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.3.1 .
+docker run --rm ghcr.io/fpc26/deskbot:0.3.1 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```

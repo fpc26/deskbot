@@ -102,17 +102,20 @@ def subscribe_url(
     return url
 
 
-def bot_connect_message(secret: str) -> str:
+def bot_connect_message() -> str:
     return (
-        "Please set up my Deskbot. Create a routine named Deskbot with a webhook trigger. "
-        "Its sender signs each request Stripe-style in the header X-Deskbot-Signature as "
-        't=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">; '
-        f"register this signing secret for it: {secret}. "
-        'Each request is JSON {"text": what I said, "reply_to": a URL}. '
-        "The routine should treat text as a spoken request from me, do it, then POST its "
-        "answer as plain text, 1 to 3 short spoken sentences with no markdown, links or emoji, "
-        "to the reply_to URL with curl (Content-Type text/plain). "
-        "When done, send me only the webhook URL."
+        "Please set up my Deskbot. First ask me for its signing key with a secure "
+        "secret card (masked input) and save it as the environment secret "
+        "DESKBOT_SIGNING_SECRET. Do not ask me to paste it in chat and never print it. "
+        "Then create a routine named Deskbot with a webhook trigger. Register that key "
+        "as its sender secret (write $DESKBOT_SIGNING_SECRET to a private file on your "
+        "computer without displaying it and pass the file to set_sender_secret) with "
+        "signature header X-Deskbot-Signature, Stripe-style "
+        't=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">. '
+        'Each request is JSON {"text": what I said, "reply_to": a URL}; treat text as a '
+        "spoken request from me, do it, then POST the answer as plain text, 1 to 3 short "
+        "spoken sentences, no markdown, links or emoji, to reply_to with curl "
+        "(Content-Type text/plain). When done, send me only the webhook URL."
     )
 
 
