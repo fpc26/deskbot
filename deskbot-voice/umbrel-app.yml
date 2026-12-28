@@ -9,21 +9,21 @@ category: Productivity
 version: "0.3.0"
 port: 8747
 description: >-
-  Deskbot is a local-first desk assistant for a Raspberry Pi with a USB
-  speakerphone. Speech-to-text and speech synthesis stay on the device. Only the
-  transcribed text is sent to the brain you choose.
+  Deskbot is a Raspberry Pi way to talk to your own Grok Bot. Speech-to-text
+  and speech synthesis stay on the device. Only the transcribed text is sent
+  to the bot. There is no API key, credit card, or extra account.
 
 
-  After install, open the app and connect a Grok Bot webhook. Deskbot says
-  On it, then speaks the bot's reply. A local model or xAI's Grok API can be
-  added under More.
+  After install, open the app, tap Connect my Grok Bot, paste the message into
+  the bot chat, then paste the webhook URL back. Deskbot says On it, then
+  speaks the bot's reply.
 
 
   The app needs the host USB audio device. Plug in the speakerphone before you
   start a conversation. Use Test mic and Test speaker on the settings page if
   capture or playback is silent.
 
-developer: Deskbot
+developer: fpc26
 website: https://github.com/fpc26/deskbot
 submitter: fpc26
 submission: https://github.com/fpc26
@@ -32,8 +32,9 @@ support: https://github.com/fpc26/deskbot/issues
 gallery:
   - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
 releaseNotes: >-
-  Grok Bot is the main setup path. Deskbot speaks bot replies through an ntfy
-  relay. A local model is optional.
+  Talk to your own Grok Bot from the desk. Setup is two pastes: the connect
+  message, then the webhook URL. Replies come back through ntfy and are spoken
+  on the device.
 dependencies: []
 path: ""
 defaultUsername: ""

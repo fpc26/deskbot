@@ -13,31 +13,21 @@ DEFAULT_SYSTEM_PROMPT = (
     "You are Deskbot, a desk voice assistant. Reply in one or two short spoken "
     "sentences. Do not use markdown, lists, or emoji."
 )
-
 DEFAULT_MODEL = "grok-4.20-non-reasoning"
-DEFAULT_BOT_NAME = "my bot"
-DEFAULT_WEBHOOK_HEADER = "Authorization"
-DEFAULT_HMAC_HEADER = "X-Deskbot-Signature"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "brain": "openai",
-    "openai_base_url": "https://api.x.ai/v1",
-    "openai_model": DEFAULT_MODEL,
-    "local_brain_enabled": False,
     "webhook_url": "",
-    "webhook_header_name": DEFAULT_WEBHOOK_HEADER,
-    "webhook_auth_mode": "header",
-    "bot_name": DEFAULT_BOT_NAME,
-    "local_phrase": "quick question",
     "ntfy_server": "https://ntfy.sh",
     "reply_timeout_seconds": 120,
-    "reply_chime": True,
-    "system_prompt": DEFAULT_SYSTEM_PROMPT,
     "wake_enabled": True,
     "wake_phrase": "hey deskbot",
     "capture_device": "",
     "playback_device": "",
     "volume": 80,
+    # Kept for the undocumented DESKBOT_OPENAI_BRAIN path. Never shown in the UI.
+    "openai_base_url": "https://api.x.ai/v1",
+    "openai_model": DEFAULT_MODEL,
+    "system_prompt": DEFAULT_SYSTEM_PROMPT,
 }
 
 SECRET_KEYS = ("openai_api_key", "webhook_secret", "ntfy_topic")
@@ -46,6 +36,16 @@ SECRETS_FILE = "secrets.json"
 AUTH_FILE = "auth.json"
 TRANSCRIPT_FILE = "transcript.json"
 MAX_TRANSCRIPT = 12
+PUBLIC_SETTING_KEYS = (
+    "webhook_url",
+    "ntfy_server",
+    "reply_timeout_seconds",
+    "wake_enabled",
+    "wake_phrase",
+    "capture_device",
+    "playback_device",
+    "volume",
+)
 
 
 def data_dir() -> Path:
@@ -89,20 +89,14 @@ def load_settings(root: Path | None = None) -> dict[str, Any]:
             if key in DEFAULT_SETTINGS:
                 settings[key] = value
     settings["volume"] = _clamp_volume(settings.get("volume", 80))
+    settings["wake_enabled"] = bool(settings.get("wake_enabled", True))
     settings["wake_phrase"] = str(settings.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
-    settings["openai_model"] = str(settings.get("openai_model") or "").strip() or DEFAULT_MODEL
-    settings["bot_name"] = str(settings.get("bot_name") or DEFAULT_BOT_NAME).strip() or DEFAULT_BOT_NAME
-    settings["local_phrase"] = str(settings.get("local_phrase") or "quick question").strip() or "quick question"
+    settings["webhook_url"] = str(settings.get("webhook_url") or "").strip()
     settings["ntfy_server"] = str(settings.get("ntfy_server") or "https://ntfy.sh").strip() or "https://ntfy.sh"
     settings["reply_timeout_seconds"] = _clamp_timeout(settings.get("reply_timeout_seconds", 120))
-    settings["reply_chime"] = bool(settings.get("reply_chime", True))
-    settings["local_brain_enabled"] = bool(settings.get("local_brain_enabled"))
-    if settings.get("brain") not in ("openai", "webhook"):
-        settings["brain"] = "openai"
-    if settings.get("webhook_auth_mode") not in ("header", "hmac"):
-        settings["webhook_auth_mode"] = "header"
-    header = str(settings.get("webhook_header_name") or DEFAULT_WEBHOOK_HEADER).strip()
-    settings["webhook_header_name"] = header or DEFAULT_WEBHOOK_HEADER
+    settings["openai_model"] = str(settings.get("openai_model") or "").strip() or DEFAULT_MODEL
+    settings["openai_base_url"] = str(settings.get("openai_base_url") or "").rstrip("/")
+    settings["system_prompt"] = str(settings.get("system_prompt") or DEFAULT_SYSTEM_PROMPT).strip()
     return settings
 
 
@@ -115,26 +109,14 @@ def save_settings(settings: dict[str, Any], root: Path | None = None) -> dict[st
     cleaned["volume"] = _clamp_volume(cleaned.get("volume", 80))
     cleaned["wake_enabled"] = bool(cleaned.get("wake_enabled"))
     cleaned["wake_phrase"] = str(cleaned.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
-    cleaned["openai_base_url"] = str(cleaned.get("openai_base_url") or "").rstrip("/")
-    cleaned["openai_model"] = str(cleaned.get("openai_model") or "").strip() or DEFAULT_MODEL
     cleaned["webhook_url"] = str(cleaned.get("webhook_url") or "").strip()
-    cleaned["webhook_header_name"] = (
-        str(cleaned.get("webhook_header_name") or DEFAULT_WEBHOOK_HEADER).strip()
-        or DEFAULT_WEBHOOK_HEADER
-    )
-    mode = str(cleaned.get("webhook_auth_mode") or "header").strip().lower()
-    cleaned["webhook_auth_mode"] = mode if mode in ("header", "hmac") else "header"
-    cleaned["bot_name"] = str(cleaned.get("bot_name") or DEFAULT_BOT_NAME).strip() or DEFAULT_BOT_NAME
-    cleaned["local_phrase"] = str(cleaned.get("local_phrase") or "quick question").strip() or "quick question"
     cleaned["ntfy_server"] = str(cleaned.get("ntfy_server") or "https://ntfy.sh").strip().rstrip("/") or "https://ntfy.sh"
     cleaned["reply_timeout_seconds"] = _clamp_timeout(cleaned.get("reply_timeout_seconds", 120))
-    cleaned["reply_chime"] = bool(cleaned.get("reply_chime"))
-    cleaned["local_brain_enabled"] = bool(cleaned.get("local_brain_enabled"))
     cleaned["capture_device"] = str(cleaned.get("capture_device") or "").strip()
     cleaned["playback_device"] = str(cleaned.get("playback_device") or "").strip()
+    cleaned["openai_base_url"] = str(cleaned.get("openai_base_url") or "").rstrip("/")
+    cleaned["openai_model"] = str(cleaned.get("openai_model") or "").strip() or DEFAULT_MODEL
     cleaned["system_prompt"] = str(cleaned.get("system_prompt") or DEFAULT_SYSTEM_PROMPT).strip()
-    if cleaned.get("brain") not in ("openai", "webhook"):
-        cleaned["brain"] = "openai"
     _write_json(root / SETTINGS_FILE, cleaned, mode=0o644)
     return cleaned
 
@@ -167,20 +149,13 @@ def save_secrets(updates: dict[str, Any], root: Path | None = None) -> dict[str,
 
 
 def public_settings(root: Path | None = None) -> dict[str, Any]:
-    """Settings safe for the UI. Stored secrets are never included, even masked."""
+    """Settings safe for the UI. Stored secrets are never included."""
     root = root or data_dir()
     settings = load_settings(root)
-    secrets = load_secrets(root)
-    settings["openai_api_key_set"] = bool(secrets["openai_api_key"])
-    settings["webhook_secret_set"] = bool(secrets["webhook_secret"])
-    settings["bot_connected"] = bool(settings.get("webhook_url"))
-    topic = secrets.get("ntfy_topic") or ""
-    settings["ntfy_topic_set"] = bool(topic)
-    settings["ntfy_topic_masked"] = _mask_topic(topic)
-    settings["ready"] = bool(
-        settings["bot_connected"] or settings["local_brain_enabled"] or settings["openai_api_key_set"]
-    )
-    return settings
+    public = {key: settings[key] for key in PUBLIC_SETTING_KEYS}
+    public["bot_connected"] = bool(settings.get("webhook_url"))
+    public["ready"] = public["bot_connected"]
+    return public
 
 
 def load_transcript(root: Path | None = None) -> list[dict[str, str]]:
@@ -223,12 +198,3 @@ def _clamp_timeout(value: Any) -> int:
     except (TypeError, ValueError):
         number = 120
     return max(15, min(600, number))
-
-
-def _mask_topic(topic: str) -> str:
-    value = (topic or "").strip()
-    if not value:
-        return ""
-    if len(value) <= 12:
-        return "••••"
-    return value[:8] + "••••" + value[-4:]

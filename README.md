@@ -1,9 +1,8 @@
 # Deskbot
 
-Local-first desk voice assistant for a Raspberry Pi 4 with a USB speakerphone
-(mic + speaker in one device, such as a Jabra). Speech-to-text and
-text-to-speech stay on the device. Only the transcribed text is sent to the
-brain.
+A Raspberry Pi 4 way to talk to your own Grok Bot. Speech-to-text and
+text-to-speech stay on the device. Only the transcribed text goes to the bot.
+There is no xAI API key, credit card, or extra account.
 
 The same container image runs in two ways:
 
@@ -21,8 +20,11 @@ owner decides the license.
 
 - Raspberry Pi 4 (4 GB is enough if other apps leave headroom) with a 64-bit OS
 - USB speakerphone plugged in
-- A Grok Bot, or a local OpenAI-compatible model such as Ollama
+- Your own Grok Bot
 - For Umbrel: an Umbrel owner account
+
+Deskbot works with any Grok Bot that can create a webhook routine and POST a
+reply with curl.
 
 ## Image names
 
@@ -36,16 +38,17 @@ ghcr.io/fpc26/deskbot:0.3.0
 ## 3-step setup
 
 1. **Install** Deskbot (Umbrel or the standalone script below).
-2. **Open** the setup page and tap **Connect my Grok Bot**. Copy the message
-   into the bot chat, then paste the webhook URL and secret the bot sends back.
-   Optional: **Use a local model** such as Ollama. An xAI API key is under
-   **More**, not the first screen. The install output and container logs print
-   a QR code for opening the page on another device. On the page, that QR is
-   under **More**.
-3. **Talk.** Say `hey deskbot`, or press Push to talk. Deskbot says `On it.`
-   and later speaks the bot's reply.
+2. **Connect.** Open the page and tap **Connect my Grok Bot**. Copy the one
+   message into your Grok Bot chat.
+3. **Paste.** Paste the webhook URL the bot sends back. Deskbot sends a signed
+   test request and speaks the reply when it arrives.
 
-Wake phrase, microphone, speaker, and volume start on automatic presets.
+Then say `hey deskbot`, or press Push to talk. Deskbot says `On it.` and later
+speaks the bot's answer.
+
+The install output and container logs print a QR code for opening the page on
+another device. On the page, that QR is under **More**. There is no password on
+first run.
 
 ## Umbrel install
 
@@ -56,8 +59,9 @@ Wake phrase, microphone, speaker, and volume start on automatic presets.
    https://github.com/fpc26/deskbot
    ```
 
-2. Open the Deskbot store and install **Deskbot**. If 0.1.0 is already
-   installed, use the app's **Update** button after this version is published.
+2. Open the Deskbot store and install **Deskbot**. If an earlier version is
+   already installed, use the app's **Update** button after this version is
+   published.
 3. Open Deskbot. Umbrel's app proxy asks for the Umbrel login. There is no
    second app password. Connect Grok Bot and start talking.
 
@@ -101,67 +105,48 @@ port 8747 and keeps state in `./data`.
 
 - **Push to talk** records from the USB mic until you stop speaking, then
   answers out the USB speaker.
-- **Wake phrase** (default `hey deskbot`) uses on-device Vosk keyword spotting.
-  openWakeWord pretrained models are not used.
-- After the bot or a local model is saved, the device speaks a short confirmation.
-
-When a bot is connected, every request goes to the bot. Deskbot says `On it.`
-right away. Start a phrase with `quick question` (editable under **More**) to
-use the fallback brain instead. `tell my bot` still works.
+- **Wake phrase** (default `hey deskbot`, on) uses on-device Vosk keyword
+  spotting. openWakeWord pretrained models are not used.
+- Every utterance goes to your Grok Bot. Deskbot says `On it.` right away.
 
 ## Connect my Grok Bot
 
-1. Tap **Connect my Grok Bot** and copy the message.
-2. Paste that message into your Grok Bot chat.
-3. Paste whatever the bot sends back into the one field. A URL alone is enough
-   if there is no secret. A URL plus secret, an `Authorization: Bearer …` line,
-   or a JSON/block containing both also works.
+On Connect, the device creates a signing secret and a reply topic, then shows
+one message to paste into the bot chat. The bot is asked to create a routine
+named Deskbot with a webhook trigger. Each request is signed in
+`X-Deskbot-Signature` as `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`.
+The body is compact JSON `{"text":"...","reply_to":"https://ntfy.sh/<topic>"}`.
 
-Grok Bot webhook routines expect `Authorization: Bearer <key>`. That is the
-default header. The parser also accepts a custom header name.
-
-**HMAC mode.** If the paste mentions HMAC, SHA-256, or a signature, Deskbot
-stores the secret and later signs each POST body with
-`X-Deskbot-Signature: sha256=<hex>`, where the hex is HMAC-SHA256 of the exact
-JSON body using the shared secret. You can also switch **Webhook auth** to HMAC
-under **More**.
-
-The webhook POST body is `{"text":"...","reply_to":"https://ntfy.sh/<topic>"}`.
 Grok Bot webhook routines only acknowledge that a run started, so the bot posts
 its spoken answer to `reply_to`. Deskbot subscribes to that ntfy topic, strips
-markdown, and speaks the text with Piper. If no reply arrives within 120 seconds
-(editable under **More**), Deskbot says
-`Your bot is still working; the answer will be on your phone.`
+markdown and links, and speaks the text with Piper after a short chime. If no
+reply arrives within 120 seconds (editable under **More**), Deskbot says
+`Your bot is still working. The answer will be on your phone.` A late reply is
+still spoken if it arrives within 10 minutes.
 
-**Privacy.** The default relay is the public `ntfy.sh` server. Anyone who knows
-the topic can read the reply text, and the ntfy.sh operator can see it too.
-The topic is a long random secret stored on the device, masked in the UI, and
-never logged in full. Use **Regenerate reply topic** if it leaks, then copy the
-bot message again. For a private relay, set a self-hosted ntfy server URL under
-**More**.
+The paste field accepts the bot's reply and extracts the first https URL. A
+typical Grok Bot webhook looks like
+`https://api2.cursor.sh/automations/webhook/<uuid>`. Any https URL is accepted;
+Deskbot warns if it does not match that pattern, then sends a signed test
+request: `This is a Deskbot connection test. Reply: Deskbot connected.`
+
+**Privacy.** The default relay is the public `ntfy.sh` server. That server, and
+anyone who knows the topic, can see the reply text. The topic and signing
+secret are long random values stored on the device and never logged in full.
+For a private relay, set a self-hosted ntfy server URL under **More**.
 
 ## More
 
 Hidden under **More**:
 
-- fallback brain endpoint, model, and optional xAI API key
-- quick-question phrase
-- ntfy server, masked reply topic, and regenerate
-- reply timeout and chime
-- system prompt
 - wake phrase
-- audio devices and volume
-- setup QR for another device
+- microphone and speaker (Auto picks the first USB device)
+- volume
+- Test mic and Test speaker
+- reply timeout
 - optional settings password (standalone only)
-- clear the stored API key or webhook secret
-- bot name, webhook URL, header, and HMAC mode
-
-Leave the device dropdowns on **Auto** to pick the first USB ALSA device.
-
-A local OpenAI-compatible server such as Ollama works from the first-run
-**Use a local model** button or under **More**:
-`http://<host>:11434/v1`, the model name, and an empty key if the server does
-not need one.
+- custom ntfy server
+- Show setup QR
 
 ## How to test without the Pi
 

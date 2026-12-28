@@ -29,6 +29,7 @@ from deskbot.ntfy import (
     speak_limiter,
     subscribe_url,
 )
+from deskbot.routing import CONNECT_TEST_REPLY
 from deskbot.wake import phrase_detected, strip_phrase
 from deskbot.wavutil import write_wav
 
@@ -46,18 +47,19 @@ class VoicePipeline:
         self.status = "idle"
         self.last_error = ""
         self._ptt = threading.Event()
+        self.connect_test = {"state": "idle", "detail": "", "warning": ""}
 
     def start(self) -> None:
-        if os.environ.get("TEST_MODE", "").strip() in ("1", "true", "yes"):
-            self.status = "test"
-            return
         self._stop.clear()
-        self._wake_thread = threading.Thread(target=self._wake_loop, daemon=True)
-        self._wake_thread.start()
         self._reply_thread = threading.Thread(target=self._reply_loop, daemon=True)
         self._reply_thread.start()
         self._timeout_thread = threading.Thread(target=self._timeout_loop, daemon=True)
         self._timeout_thread.start()
+        if os.environ.get("TEST_MODE", "").strip() in ("1", "true", "yes"):
+            self.status = "test"
+            return
+        self._wake_thread = threading.Thread(target=self._wake_loop, daemon=True)
+        self._wake_thread.start()
 
     def stop(self) -> None:
         self._stop.set()
@@ -70,6 +72,7 @@ class VoicePipeline:
             "wake_enabled": settings["wake_enabled"],
             "wake_phrase": settings["wake_phrase"],
             "transcript": load_transcript(),
+            "connect_test": dict(self.connect_test),
         }
 
     def run_turn(self, source: str = "ptt", wav_path: Path | None = None) -> dict[str, str]:
@@ -120,7 +123,7 @@ class VoicePipeline:
             return
         try:
             self.status = "speaking"
-            if chime and settings.get("reply_chime"):
+            if chime:
                 chime_path = Path("/tmp/deskbot_desk_chime.wav")
                 write_wav(chime_path, _chime_pcm(), 16000, 1)
                 if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
@@ -177,7 +180,7 @@ class VoicePipeline:
             return {"user": user_text, "assistant": reply, "wav": str(out)}
         except BrainError as exc:
             self.last_error = str(exc)
-            reply = "I could not reach the brain."
+            reply = "I could not reach your bot."
             self._speak_error(reply, playback, settings["volume"])
             append_transcript("", reply)
             return {"user": "", "assistant": reply, "wav": ""}
@@ -252,10 +255,11 @@ class VoicePipeline:
             self.status = "idle"
 
     def _reply_loop(self) -> None:
+        delay = 1.0
         while not self._stop.is_set():
             settings = load_settings()
             topic = load_secrets().get("ntfy_topic") or ""
-            if not topic or not settings.get("webhook_url"):
+            if not topic:
                 self._stop.wait(2)
                 continue
             url = subscribe_url(topic, settings, since=reply_watch.since())
@@ -264,9 +268,12 @@ class VoicePipeline:
                 with httpx.Client(timeout=timeout) as client:
                     with client.stream("GET", url) as response:
                         response.raise_for_status()
+                        delay = 1.0
                         for line in response.iter_lines():
                             if self._stop.is_set():
                                 return
+                            if not reply_watch.pending():
+                                continue
                             event = parse_event(line)
                             text = accept_message(event, reply_watch.since())
                             if not text:
@@ -277,11 +284,20 @@ class VoicePipeline:
                             except (TypeError, ValueError):
                                 stamp = 0.0
                             reply_watch.mark_answered(stamp)
+                            if self.connect_test.get("state") == "waiting":
+                                self.connect_test = {
+                                    "state": "ok",
+                                    "detail": text or CONNECT_TEST_REPLY,
+                                    "warning": self.connect_test.get("warning") or "",
+                                }
                             if speak_limiter.allow():
                                 self.speak_incoming(text)
             except Exception:
                 self.last_error = "Reply listener reconnecting"
-                self._stop.wait(2)
+            if self._stop.is_set():
+                return
+            self._stop.wait(delay)
+            delay = min(delay * 2, 30.0)
 
     def _timeout_loop(self) -> None:
         while not self._stop.wait(1):

@@ -10,7 +10,7 @@
   <main>
     <header>
       <h1>Deskbot</h1>
-      <p class="tag">Local speech on this device. Only text goes to the brain.</p>
+      <p class="tag">Talk to your Grok Bot. Speech stays on this device.</p>
     </header>
 
     <section id="gate" class="card hidden">
@@ -21,115 +21,68 @@
       <p id="gate-error" class="error"></p>
     </section>
 
-    <section id="setup" class="hidden">
-      <div class="card">
-        <h2>Connect my Grok Bot</h2>
-        <p class="hint">Copy this message into your Grok Bot chat, then paste whatever the bot sends back.</p>
-        <textarea id="bot-message" rows="13" readonly></textarea>
-        <button id="copy-bot" type="button">Copy message</button>
-        <label>Paste the bot reply
-          <textarea id="bot-paste" rows="4" placeholder="URL, or URL plus secret"></textarea>
-        </label>
-        <button id="save-bot" type="button">Save bot connection</button>
-        <p id="bot-status" class="hint"></p>
-      </div>
-      <div class="card">
-        <h2>Use a local model</h2>
-        <p class="hint">Optional. For a local server such as Ollama at http://host:11434/v1. No key needed if the server does not ask for one.</p>
-        <label>Base URL <input id="local_base_url" type="url" value="http://127.0.0.1:11434/v1" /></label>
-        <label>Model <input id="local_model" type="text" placeholder="llama3.2" /></label>
-        <label>API key, if any <input id="local_key" type="password" autocomplete="off" /></label>
-        <button id="save-local" type="button" class="secondary">Use this local model</button>
-        <p id="local-status" class="hint"></p>
-      </div>
-    </section>
-
     <section id="app" class="hidden">
       <div class="card talk-card">
         <p id="status-line">Idle</p>
         <button id="talk" type="button">Push to talk</button>
         <p class="hint">Say hey deskbot, or press the button. Speech stays on this device.</p>
       </div>
-      <div class="card" id="app-bot">
-        <h2>Connect my Grok Bot</h2>
-        <p class="hint">Copy this message into your Grok Bot chat, then paste whatever the bot sends back.</p>
-        <textarea id="app-bot-message" rows="13" readonly></textarea>
-        <button id="app-copy-bot" type="button">Copy message</button>
-        <label>Paste the bot reply
-          <textarea id="app-bot-paste" rows="4" placeholder="URL, or URL plus secret"></textarea>
-        </label>
-        <button id="app-save-bot" type="button">Save bot connection</button>
-        <p id="app-bot-status" class="hint"></p>
+
+      <div class="card" id="connect-card">
+        <div id="connect-idle">
+          <button id="connect-btn" type="button">Connect my Grok Bot</button>
+        </div>
+        <div id="connect-done" class="hidden">
+          <p id="connected-label">Connected</p>
+          <button id="disconnect-btn" type="button" class="text-link">Disconnect</button>
+        </div>
+        <div id="connect-flow" class="hidden">
+          <h2>Connect my Grok Bot</h2>
+          <p class="hint">Copy this message into your Grok Bot chat, then paste the webhook URL it sends back.</p>
+          <textarea id="bot-message" rows="12" readonly></textarea>
+          <button id="copy-bot" type="button">Copy</button>
+          <label>Paste the webhook URL
+            <textarea id="bot-paste" rows="3" placeholder="https://api2.cursor.sh/automations/webhook/…"></textarea>
+          </label>
+          <button id="save-bot" type="button">Save webhook URL</button>
+          <p id="bot-status" class="hint"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Recent exchanges</h2>
+        <ol id="transcript"></ol>
       </div>
     </section>
 
     <section id="more-card" class="card hidden">
-        <button id="more-toggle" type="button" class="secondary">More</button>
-        <div id="more" class="hidden">
-          <h2>More</h2>
-          <button id="show-qr" type="button" class="text-link">Show setup QR (for another device)</button>
-          <div id="qr-panel" class="hidden qr-card">
-            <img id="setup-qr" alt="QR code for the Deskbot setup page" />
-            <p class="hint" id="setup-url"></p>
-          </div>
-          <div id="more-settings" class="hidden">
-          <label>Fallback brain
-            <select id="brain">
-              <option value="openai">OpenAI-compatible endpoint</option>
-              <option value="webhook">Webhook only</option>
-            </select>
-          </label>
-          <label>Base URL <input id="openai_base_url" type="url" /></label>
-          <label>Model <input id="openai_model" type="text" /></label>
-          <label>xAI or other API key <input id="openai_api_key" type="password" placeholder="leave blank to keep the saved key" autocomplete="off" /></label>
-          <p class="hint" id="key-status"></p>
-          <label class="check"><input id="clear_openai_api_key" type="checkbox" /> Clear stored API key</label>
-          <label class="check"><input id="local_brain_enabled" type="checkbox" /> Use the fallback brain for quick questions</label>
-          <label>Quick-question phrase <input id="local_phrase" type="text" /></label>
-          <label>Webhook URL <input id="webhook_url" type="url" /></label>
-          <label>Secret header name <input id="webhook_header_name" type="text" /></label>
-          <label>Webhook auth
-            <select id="webhook_auth_mode">
-              <option value="header">Shared secret header</option>
-              <option value="hmac">HMAC SHA-256 signature</option>
-            </select>
-          </label>
-          <label>Replace webhook secret <input id="webhook_secret" type="password" placeholder="leave blank to keep the saved secret" autocomplete="off" /></label>
-          <p class="hint" id="webhook-status"></p>
-          <label class="check"><input id="clear_webhook_secret" type="checkbox" /> Clear stored webhook secret</label>
-          <label>Bot name <input id="bot_name" type="text" /></label>
-          <label>ntfy server <input id="ntfy_server" type="url" /></label>
-          <p class="hint" id="topic-status"></p>
-          <button id="regen-topic" type="button" class="secondary">Regenerate reply topic</button>
-          <label>Reply timeout, seconds <input id="reply_timeout_seconds" type="number" min="15" max="600" /></label>
-          <label class="check"><input id="reply_chime" type="checkbox" /> Chime when a bot reply arrives</label>
-          <label>System prompt <textarea id="system_prompt" rows="3"></textarea></label>
-          <label class="check"><input id="wake_enabled" type="checkbox" /> Enable wake phrase</label>
-          <label>Wake phrase <input id="wake_phrase" type="text" /></label>
-          <label>Microphone <select id="capture_device"></select></label>
-          <label>Speaker <select id="playback_device"></select></label>
-          <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
+      <button id="more-toggle" type="button" class="secondary">More</button>
+      <div id="more" class="hidden">
+        <h2>More</h2>
+        <label>Wake phrase <input id="wake_phrase" type="text" /></label>
+        <label>Microphone <select id="capture_device"></select></label>
+        <label>Speaker <select id="playback_device"></select></label>
+        <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
+        <div class="row">
+          <button id="test-mic" type="button">Test mic</button>
+          <button id="test-speaker" type="button">Test speaker</button>
+        </div>
+        <label>Reply timeout, seconds <input id="reply_timeout_seconds" type="number" min="15" max="600" /></label>
+        <label>Custom ntfy server <input id="ntfy_server" type="url" /></label>
+        <div id="password-more" class="hidden">
+          <label>Optional settings password <input id="new-password" type="password" autocomplete="new-password" /></label>
           <div class="row">
-            <button id="test-mic" type="button">Test mic</button>
-            <button id="test-speaker" type="button">Test speaker</button>
-          </div>
-          <div id="password-more" class="hidden">
-            <label>Optional settings password <input id="new-password" type="password" autocomplete="new-password" /></label>
-            <div class="row">
-              <button id="save-password" type="button">Save password</button>
-              <button id="clear-password" type="button" class="secondary">Remove password</button>
-            </div>
-          </div>
-          <button id="save" type="button">Save settings</button>
-          <p id="save-msg" class="hint"></p>
+            <button id="save-password" type="button">Save password</button>
+            <button id="clear-password" type="button" class="secondary">Remove password</button>
           </div>
         </div>
-    </section>
-
-    <section id="app-extra" class="hidden">
-      <div class="card">
-        <h2>Recent exchanges</h2>
-        <ol id="transcript"></ol>
+        <button id="show-qr" type="button" class="text-link">Show setup QR</button>
+        <div id="qr-panel" class="hidden qr-card">
+          <img id="setup-qr" alt="QR code for the Deskbot setup page" />
+          <p class="hint" id="setup-url"></p>
+        </div>
+        <button id="save" type="button">Save settings</button>
+        <p id="save-msg" class="hint"></p>
       </div>
     </section>
   </main>

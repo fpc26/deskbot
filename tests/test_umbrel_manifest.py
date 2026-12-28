@@ -17,13 +17,15 @@ def test_store_and_app_ids() -> None:
     assert "name: Deskbot" in manifest
     assert 'version: "0.3.0"' in manifest
     assert "submitter: fpc26" in manifest
+    assert "developer: fpc26" in manifest
     assert "submission: https://github.com/fpc26" in manifest
     assert "Francesco" not in manifest
     name_block = manifest.lower().split("description:")[0]
     assert "grok" not in name_block
     assert "kosmo" not in manifest.lower()
-    assert "grok api" in manifest.lower()
     assert "grok bot" in manifest.lower()
+    assert "xai" not in manifest.lower()
+    assert "paste an xai" not in manifest.lower()
     assert (ROOT / "deskbot-voice").is_dir()
 
 
@@ -40,12 +42,15 @@ def test_compose_uses_app_proxy_and_app_data_dir() -> None:
 def test_setup_page_hides_qr_until_more() -> None:
     html = _read(ROOT / "app" / "deskbot" / "static" / "index.html")
     assert "Connect my Grok Bot" in html
-    assert "Use a local model" in html
-    assert 'id="openai_api_key"' in html
-    assert html.index("Connect my Grok Bot") < html.index('id="openai_api_key"')
-    assert "Show setup QR (for another device)" in html
-    assert html.index('id="setup"') < html.index('id="more-card"')
-    assert 'class="card qr-card"' not in html.split('id="setup"')[0]
+    assert "Push to talk" in html
+    assert "Recent exchanges" in html
+    assert "Show setup QR" in html
+    assert "Use a local model" not in html
+    assert "openai_api_key" not in html
+    assert "system_prompt" not in html
+    assert html.index('id="app"') < html.index('id="more-card"')
+    assert html.index("Show setup QR") > html.index('id="more"')
+    assert 'class="card qr-card"' not in html.split('id="more"')[0]
 
 
 def test_standalone_compose_has_no_umbrel_vars() -> None:

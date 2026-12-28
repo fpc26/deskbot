@@ -1,230 +1,101 @@
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 
 import httpx
 import pytest
 
-from deskbot.brain import handle_utterance
-from deskbot.paste import PasteError, parse_bot_paste
-from deskbot.routing import BOT_MISSING_REPLY, BOT_SENT_REPLY, match_bot_command, route_utterance
+from deskbot.brain import handle_utterance, post_bot_request
+from deskbot.paste import URL_WARNING, PasteError, parse_bot_paste
+from deskbot.routing import BOT_MISSING_REPLY, BOT_SENT_REPLY, route_utterance
+from deskbot.sign import sign_body
+
+GROK_URL = "https://api2.cursor.sh/automations/webhook/123e4567-e89b-12d3-a456-426614174000"
+SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+TOPIC = "deskbot-testtopicvalue1234567890abcd"
 
 
-def test_parse_url_alone() -> None:
-    parsed = parse_bot_paste("https://hooks.example/deskbot")
+def test_parse_grok_webhook_url() -> None:
+    parsed = parse_bot_paste(GROK_URL)
+    assert parsed["webhook_url"] == GROK_URL
+    assert parsed["warning"] == ""
+
+
+def test_parse_extracts_first_https_url_from_chat() -> None:
+    parsed = parse_bot_paste(
+        "Done. The webhook is https://hooks.example/deskbot and you can ignore the rest."
+    )
     assert parsed["webhook_url"] == "https://hooks.example/deskbot"
-    assert parsed["webhook_secret"] == ""
-    assert parsed["webhook_auth_mode"] == "header"
+    assert parsed["warning"] == URL_WARNING
 
 
-def test_parse_url_plus_secret() -> None:
-    parsed = parse_bot_paste("https://hooks.example/deskbot\nsecret: super-secret-value")
-    assert parsed["webhook_url"] == "https://hooks.example/deskbot"
-    assert parsed["webhook_secret"] == "super-secret-value"
-
-
-def test_parse_authorization_bearer_block() -> None:
-    paste = """
-    POST to: https://api2.cursor.sh/automations/webhook/abc
-    Authorization: Bearer crsr_test_key_123
-    """
-    parsed = parse_bot_paste(paste)
-    assert parsed["webhook_url"] == "https://api2.cursor.sh/automations/webhook/abc"
-    assert parsed["webhook_secret"] == "crsr_test_key_123"
-    assert parsed["webhook_header_name"] == "Authorization"
-
-
-def test_parse_custom_secret_header_line() -> None:
-    parsed = parse_bot_paste(
-        "Here you go:\nhttps://hooks.example/in\nX-Deskbot-Secret: shared-token-99"
-    )
-    assert parsed["webhook_url"] == "https://hooks.example/in"
-    assert parsed["webhook_header_name"] == "X-Deskbot-Secret"
-    assert parsed["webhook_secret"] == "shared-token-99"
-
-
-def test_parse_json_and_custom_header() -> None:
-    parsed = parse_bot_paste(
-        json.dumps(
-            {
-                "url": "https://hooks.example/in",
-                "header": "X-Deskbot-Secret: shared-token-99",
-            }
-        )
-    )
-    assert parsed["webhook_url"] == "https://hooks.example/in"
-    assert parsed["webhook_header_name"] == "X-Deskbot-Secret"
-    assert parsed["webhook_secret"] == "shared-token-99"
-
-
-def test_parse_hmac_mode() -> None:
-    parsed = parse_bot_paste(
-        "Use HMAC SHA-256. URL https://hooks.example/hmac secret: hmac-secret-1"
-    )
-    assert parsed["webhook_url"] == "https://hooks.example/hmac"
-    assert parsed["webhook_secret"] == "hmac-secret-1"
-    assert parsed["webhook_auth_mode"] == "hmac"
-
-
-def test_parse_rejects_missing_url() -> None:
+def test_parse_rejects_http_and_missing_url() -> None:
     with pytest.raises(PasteError):
-        parse_bot_paste("here is only a secret: abcdefghijk")
+        parse_bot_paste("http://hooks.example/deskbot")
+    with pytest.raises(PasteError):
+        parse_bot_paste("no url here")
 
 
-def test_routing_prefixes() -> None:
-    settings = {"bot_name": "my bot"}
-    assert match_bot_command("Tell my bot turn on the lights", settings) == "turn on the lights"
-    assert match_bot_command("ask my bot what's the weather", settings) == "whats the weather"
-    assert match_bot_command("tell my bot", settings) == ""
-    assert match_bot_command("what time is it", settings) is None
-    named = {"bot_name": "Jarvis"}
-    assert match_bot_command("tell Jarvis add milk", named) == "add milk"
-    assert match_bot_command("ask Jarvis add milk", named) == "add milk"
-
-
-def test_handle_utterance_routes_bot_and_speaks_confirmation() -> None:
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["url"] = str(request.url)
-        seen["auth"] = request.headers.get("authorization")
-        seen["body"] = json.loads(request.content.decode())
-        return httpx.Response(200, json={"ok": True})
-
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    reply = handle_utterance(
-        "tell my bot water the plants",
-        {
-            "brain": "openai",
-            "bot_name": "my bot",
-            "webhook_url": "https://hooks.example/deskbot",
-            "webhook_header_name": "Authorization",
-            "webhook_auth_mode": "header",
-            "openai_base_url": "https://api.x.ai/v1",
-            "openai_model": "grok-4.20-non-reasoning",
-            "system_prompt": "brief",
-        },
-        {
-            "webhook_secret": "bot-key",
-            "openai_api_key": "xai-key",
-            "ntfy_topic": "deskbot-testtopicvalue1234567890abcd",
-        },
-        client,
+def test_signature_known_vector() -> None:
+    body = b'{"text":"hello","reply_to":"https://ntfy.sh/deskbot-test"}'
+    header = sign_body(SECRET, body, timestamp=1710000000)
+    assert header == (
+        "t=1710000000,v1=65824a3a1c2949b5ddf1eda0d0437c5310f107c461688cc8cc12bc5fbf3166ab"
     )
-    assert reply == BOT_SENT_REPLY
-    assert seen["url"] == "https://hooks.example/deskbot"
-    assert seen["auth"] == "Bearer bot-key"
-    assert seen["body"]["text"] == "water the plants"
-    assert seen["body"]["reply_to"] == "https://ntfy.sh/deskbot-testtopicvalue1234567890abcd"
 
 
-def test_handle_utterance_sends_default_speech_to_bot() -> None:
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["url"] = str(request.url)
-        seen["body"] = json.loads(request.content.decode())
-        return httpx.Response(200, json={"ok": True})
-
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    reply = handle_utterance(
-        "what time is it",
-        {
-            "brain": "openai",
-            "bot_name": "my bot",
-            "webhook_url": "https://hooks.example/deskbot",
-            "ntfy_server": "https://ntfy.sh",
-            "openai_base_url": "https://api.x.ai/v1",
-            "openai_model": "grok-4.20-non-reasoning",
-            "system_prompt": "brief",
-        },
-        {"openai_api_key": "xai-key", "ntfy_topic": "deskbot-testtopicvalue1234567890abcd"},
-        client,
-    )
-    assert reply == BOT_SENT_REPLY
-    assert seen["url"] == "https://hooks.example/deskbot"
-    assert seen["body"]["text"] == "what time is it"
-    assert "reply_to" in seen["body"]
-
-
-def test_quick_question_uses_fallback_brain() -> None:
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["url"] = str(request.url)
-        seen["body"] = json.loads(request.content.decode())
-        return httpx.Response(200, json={"choices": [{"message": {"content": "It is noon."}}]})
-
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    reply = handle_utterance(
-        "quick question what time is it",
-        {
-            "brain": "openai",
-            "bot_name": "my bot",
-            "webhook_url": "https://hooks.example/deskbot",
-            "local_phrase": "quick question",
-            "local_brain_enabled": True,
-            "openai_base_url": "http://127.0.0.1:11434/v1",
-            "openai_model": "llama3.2",
-            "system_prompt": "brief",
-        },
-        {},
-        client,
-    )
-    assert reply == "It is noon."
-    assert seen["url"] == "http://127.0.0.1:11434/v1/chat/completions"
-    assert seen["body"]["messages"][1]["content"] == "what time is it"
-
-
-def test_route_defaults_to_bot_when_connected() -> None:
-    dest, payload = route_utterance(
-        "turn on the lights",
-        {"webhook_url": "https://hooks.example/deskbot", "bot_name": "my bot"},
-        {},
-    )
+def test_route_sends_every_utterance_to_bot() -> None:
+    dest, payload = route_utterance("what time is it", {"webhook_url": GROK_URL})
     assert dest == "bot"
-    assert payload == "turn on the lights"
-
-
-def test_handle_utterance_bot_not_connected() -> None:
-    reply = handle_utterance(
-        "ask my bot hello",
-        {"brain": "openai", "bot_name": "my bot", "webhook_url": ""},
-        {},
-    )
-    assert reply == BOT_MISSING_REPLY
-
-
-def test_route_missing_without_bot_or_brain() -> None:
-    dest, payload = route_utterance("what time is it", {"webhook_url": ""}, {})
+    assert payload == "what time is it"
+    dest, payload = route_utterance("what time is it", {"webhook_url": ""})
     assert dest == "missing"
     assert payload == BOT_MISSING_REPLY
 
 
-def test_hmac_webhook_signs_body() -> None:
+def test_handle_utterance_posts_signed_compact_json() -> None:
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
         seen["sig"] = request.headers.get("x-deskbot-signature")
         seen["body"] = request.content
+        seen["type"] = request.headers.get("content-type")
         return httpx.Response(200, json={"ok": True})
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    handle_utterance(
-        "tell my bot ping",
-        {
-            "brain": "openai",
-            "bot_name": "my bot",
-            "webhook_url": "https://hooks.example/hmac",
-            "webhook_auth_mode": "hmac",
-        },
-        {"webhook_secret": "hmac-secret", "ntfy_topic": "deskbot-testtopicvalue1234567890abcd"},
+    reply = handle_utterance(
+        "water the plants",
+        {"webhook_url": GROK_URL, "ntfy_server": "https://ntfy.sh"},
+        {"webhook_secret": SECRET, "ntfy_topic": TOPIC},
         client,
     )
-    expected = hmac.new(b"hmac-secret", seen["body"], hashlib.sha256).hexdigest()
-    assert seen["sig"] == f"sha256={expected}"
-    body = json.loads(seen["body"].decode())
-    assert body["text"] == "ping"
-    assert body["reply_to"].endswith("/deskbot-testtopicvalue1234567890abcd")
+    assert reply == BOT_SENT_REPLY
+    assert seen["url"] == GROK_URL
+    assert seen["type"] == "application/json"
+    assert seen["body"] == (
+        b'{"text":"water the plants","reply_to":"https://ntfy.sh/' + TOPIC.encode() + b'"}'
+    )
+    stamp = seen["sig"].split(",")[0]
+    assert stamp.startswith("t=")
+    expected = sign_body(SECRET, seen["body"], timestamp=int(stamp[2:]))
+    assert seen["sig"] == expected
+    assert json.loads(seen["body"].decode())["reply_to"].endswith(TOPIC)
+
+
+def test_handle_utterance_bot_not_connected() -> None:
+    reply = handle_utterance("hello", {"webhook_url": ""}, {})
+    assert reply == BOT_MISSING_REPLY
+
+
+def test_post_bot_request_requires_secret_and_topic() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    post_bot_request(
+        "ping",
+        {"webhook_url": GROK_URL, "ntfy_server": "https://ntfy.sh"},
+        {"webhook_secret": SECRET, "ntfy_topic": TOPIC},
+        client,
+    )

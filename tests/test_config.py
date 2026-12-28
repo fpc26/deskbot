@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from deskbot.config import (
-    DEFAULT_MODEL,
     append_transcript,
     load_secrets,
     load_settings,
@@ -15,42 +14,32 @@ from deskbot.config import (
 
 def test_defaults_and_roundtrip(tmp_path: Path) -> None:
     settings = load_settings(tmp_path)
-    assert settings["brain"] == "openai"
-    assert settings["openai_base_url"] == "https://api.x.ai/v1"
-    assert settings["openai_model"] == DEFAULT_MODEL
     assert settings["wake_phrase"] == "hey deskbot"
-    assert settings["bot_name"] == "my bot"
+    assert settings["wake_enabled"] is True
     assert settings["reply_timeout_seconds"] == 120
     assert settings["ntfy_server"] == "https://ntfy.sh"
-    assert settings["local_phrase"] == "quick question"
     save_settings(
-        {"wake_phrase": "hello desk", "volume": 140, "brain": "webhook", "reply_timeout_seconds": 5},
+        {"wake_phrase": "hello desk", "volume": 140, "reply_timeout_seconds": 5},
         tmp_path,
     )
     loaded = load_settings(tmp_path)
     assert loaded["wake_phrase"] == "hello desk"
     assert loaded["volume"] == 100
-    assert loaded["brain"] == "webhook"
     assert loaded["reply_timeout_seconds"] == 15
 
 
-def test_empty_model_falls_back_to_preset(tmp_path: Path) -> None:
-    save_settings({"openai_model": ""}, tmp_path)
-    assert load_settings(tmp_path)["openai_model"] == DEFAULT_MODEL
-
-
 def test_secrets_are_never_returned_and_blank_keeps_value(tmp_path: Path) -> None:
-    save_secrets({"openai_api_key": "sk-secret-value-1234"}, tmp_path)
-    save_secrets({"openai_api_key": ""}, tmp_path)
-    assert load_secrets(tmp_path)["openai_api_key"] == "sk-secret-value-1234"
+    save_secrets({"webhook_secret": "ab" * 32, "ntfy_topic": "deskbot-secret-topic-value"}, tmp_path)
+    save_secrets({"webhook_secret": ""}, tmp_path)
+    assert load_secrets(tmp_path)["webhook_secret"] == "ab" * 32
     public = public_settings(tmp_path)
     dumped = str(public)
-    assert "sk-secret-value-1234" not in dumped
-    assert "1234" not in dumped
-    assert "openai_api_key_masked" not in public
-    assert public["openai_api_key_set"] is True
-    save_secrets({"openai_api_key": None}, tmp_path)
-    assert load_secrets(tmp_path)["openai_api_key"] == ""
+    assert "ab" * 32 not in dumped
+    assert "deskbot-secret-topic-value" not in dumped
+    assert "openai_api_key" not in public
+    assert "openai_model" not in public
+    save_secrets({"webhook_secret": None}, tmp_path)
+    assert load_secrets(tmp_path)["webhook_secret"] == ""
 
 
 def test_transcript_keeps_last_exchanges(tmp_path: Path) -> None:

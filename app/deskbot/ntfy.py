@@ -14,45 +14,66 @@ from deskbot.config import data_dir, load_secrets, load_settings, save_secrets
 
 DEFAULT_NTFY_SERVER = "https://ntfy.sh"
 TOPIC_PREFIX = "deskbot-"
-MAX_REPLY_CHARS = 400
+MAX_REPLY_CHARS = 600
 MIN_SPEAK_INTERVAL = 2.0
 MAX_SPEAKS_PER_MINUTE = 8
-STILL_WORKING = "Your bot is still working; the answer will be on your phone."
+LATE_REPLY_SECONDS = 600
+STILL_WORKING = "Your bot is still working. The answer will be on your phone."
 
 _LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]+\)")
 _URL_RE = re.compile(r"https?://\S+")
 _MD_RE = re.compile(r"[*_`#]+")
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001f300-\U0001faff"
+    "\U00002700-\U000027bf"
+    "\U0001f1e6-\U0001f1ff"
+    "]+",
+    flags=re.UNICODE,
+)
 
 
 def generate_topic() -> str:
     return TOPIC_PREFIX + secrets.token_urlsafe(32)
 
 
-def mask_topic(topic: str) -> str:
-    value = (topic or "").strip()
-    if not value:
+def generate_signing_secret() -> str:
+    return secrets.token_hex(32)
+
+
+def mask_secret(value: str) -> str:
+    text = (value or "").strip()
+    if not text:
         return ""
-    if len(value) <= 12:
+    if len(text) <= 8:
         return "••••"
-    return value[:8] + "••••" + value[-4:]
+    return text[:4] + "••••" + text[-4:]
+
+
+def mask_topic(topic: str) -> str:
+    return mask_secret(topic) if not (topic or "").startswith("deskbot-") else (
+        "deskbot-••••" + topic[-4:] if len(topic) > 12 else "••••"
+    )
+
+
+def ensure_connect_secrets(root: Path | None = None) -> dict[str, str]:
+    """Create the signing secret and reply topic if they are missing."""
+    root = root or data_dir()
+    current = load_secrets(root)
+    updates: dict[str, str] = {}
+    secret = current.get("webhook_secret") or ""
+    if len(secret) < 64:
+        updates["webhook_secret"] = generate_signing_secret()
+    if not current.get("ntfy_topic"):
+        updates["ntfy_topic"] = generate_topic()
+    if updates:
+        save_secrets(updates, root)
+    return load_secrets(root)
 
 
 def ensure_topic(root: Path | None = None) -> str:
-    root = root or data_dir()
-    current = load_secrets(root).get("ntfy_topic") or ""
-    if current:
-        return current
-    topic = generate_topic()
-    save_secrets({"ntfy_topic": topic}, root)
-    return topic
-
-
-def regenerate_topic(root: Path | None = None) -> str:
-    root = root or data_dir()
-    topic = generate_topic()
-    save_secrets({"ntfy_topic": topic}, root)
-    return topic
+    return ensure_connect_secrets(root).get("ntfy_topic") or ""
 
 
 def ntfy_server(settings: dict[str, Any] | None = None) -> str:
@@ -81,15 +102,17 @@ def subscribe_url(
     return url
 
 
-def bot_connect_message(topic: str, settings: dict[str, Any] | None = None) -> str:
-    target = reply_url(topic, settings)
+def bot_connect_message(secret: str) -> str:
     return (
-        "Please create a webhook routine named Deskbot. Each incoming JSON "
-        '{"text":..., "reply_to":...} is a spoken request from my desk device. '
-        "Do it, then POST your answer as plain short spoken text (1-3 sentences, "
-        f"no markdown, no links) with curl to the reply_to URL ({target}). "
-        "Also reply in this chat as usual if useful. Then send me back the "
-        "webhook URL and secret."
+        "Please set up my Deskbot. Create a routine named Deskbot with a webhook trigger. "
+        "Its sender signs each request Stripe-style in the header X-Deskbot-Signature as "
+        't=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">; '
+        f"register this signing secret for it: {secret}. "
+        'Each request is JSON {"text": what I said, "reply_to": a URL}. '
+        "The routine should treat text as a spoken request from me, do it, then POST its "
+        "answer as plain text, 1 to 3 short spoken sentences with no markdown, links or emoji, "
+        "to the reply_to URL with curl (Content-Type text/plain). "
+        "When done, send me only the webhook URL."
     )
 
 
@@ -98,6 +121,7 @@ def strip_markdown(text: str) -> str:
     cleaned = _LINK_RE.sub(r"\1", cleaned)
     cleaned = _URL_RE.sub(" ", cleaned)
     cleaned = _MD_RE.sub("", cleaned)
+    cleaned = _EMOJI_RE.sub(" ", cleaned)
     cleaned = cleaned.replace("\n", " ")
     return " ".join(cleaned.split())
 
@@ -193,6 +217,12 @@ class ReplyWatch:
         self.answered = True
         if stamp:
             self.last_seen = max(self.last_seen, stamp)
+
+    def pending(self, now: float | None = None) -> bool:
+        stamp = time.time() if now is None else now
+        if not self.sent_at or self.answered:
+            return False
+        return stamp - self.sent_at <= LATE_REPLY_SECONDS
 
     def due(self, timeout: float, now: float | None = None) -> bool:
         stamp = time.time() if now is None else now

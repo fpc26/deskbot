@@ -4,12 +4,14 @@ from pathlib import Path
 
 from deskbot.config import public_settings, save_secrets
 from deskbot.ntfy import (
+    LATE_REPLY_SECONDS,
     ReplyWatch,
     SpeakLimiter,
     accept_message,
     bot_connect_message,
     consume_lines,
-    ensure_topic,
+    ensure_connect_secrets,
+    generate_signing_secret,
     generate_topic,
     mask_topic,
     spoken_text,
@@ -17,38 +19,48 @@ from deskbot.ntfy import (
 )
 
 
-def test_topic_is_long_and_masked(tmp_path: Path) -> None:
+def test_topic_and_secret_are_long(tmp_path: Path) -> None:
     topic = generate_topic()
+    secret = generate_signing_secret()
     assert topic.startswith("deskbot-")
     assert len(topic) >= 40
+    assert len(secret) == 64
     masked = mask_topic(topic)
     assert topic not in masked
-    assert masked.startswith("deskbot-")
-    save_secrets({"ntfy_topic": topic}, tmp_path)
+    save_secrets({"ntfy_topic": topic, "webhook_secret": secret}, tmp_path)
     public = public_settings(tmp_path)
-    assert topic not in str(public)
-    assert public["ntfy_topic_masked"] == masked
+    dumped = str(public)
+    assert topic not in dumped
+    assert secret not in dumped
 
 
-def test_ensure_topic_persists(tmp_path: Path) -> None:
-    first = ensure_topic(tmp_path)
-    second = ensure_topic(tmp_path)
+def test_ensure_connect_secrets_persists(tmp_path: Path) -> None:
+    first = ensure_connect_secrets(tmp_path)
+    second = ensure_connect_secrets(tmp_path)
     assert first == second
+    assert len(first["webhook_secret"]) == 64
+    assert first["ntfy_topic"].startswith("deskbot-")
 
 
-def test_bot_message_includes_reply_url() -> None:
-    message = bot_connect_message("deskbot-abc", {"ntfy_server": "https://ntfy.example"})
-    assert "Deskbot" in message
+def test_bot_message_is_self_contained() -> None:
+    secret = "ab" * 32
+    message = bot_connect_message(secret)
+    assert "routine named Deskbot" in message
+    assert "X-Deskbot-Signature" in message
+    assert 't=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">' in message
+    assert secret in message
     assert "reply_to" in message
-    assert "https://ntfy.example/deskbot-abc" in message
     assert "curl" in message
+    assert "Content-Type text/plain" in message
+    assert "send me only the webhook URL" in message
 
 
-def test_strip_markdown_and_reject_non_text() -> None:
+def test_strip_markdown_and_cap_length() -> None:
     assert strip_markdown("**Hello** [there](https://example.com)") == "Hello there"
     assert spoken_text("plain answer") == "plain answer"
     assert spoken_text(12) == ""
-    assert spoken_text("x" * 500).endswith("…")
+    assert spoken_text("x" * 700).endswith("…")
+    assert len(spoken_text("x" * 700)) == 600
 
 
 def test_listener_ignores_old_and_non_message_events() -> None:
@@ -66,15 +78,19 @@ def test_listener_ignores_old_and_non_message_events() -> None:
     assert accept_message({"event": "message", "time": 80, "message": "nope"}, 100) == ""
 
 
-def test_timeout_fires_once() -> None:
+def test_timeout_and_late_reply_window() -> None:
     watch = ReplyWatch()
     watch.mark_sent(now=1000)
     assert watch.due(120, now=1119) is False
     assert watch.due(120, now=1120) is True
     assert watch.due(120, now=1200) is False
+    assert watch.pending(now=1120) is True
+    assert watch.pending(now=1000 + LATE_REPLY_SECONDS) is True
+    assert watch.pending(now=1000 + LATE_REPLY_SECONDS + 1) is False
     watch.mark_sent(now=2000)
     watch.mark_answered(2010)
     assert watch.due(120, now=2200) is False
+    assert watch.pending(now=2011) is False
     assert watch.since() == 2010
 
 
