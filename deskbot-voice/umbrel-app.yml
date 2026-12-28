@@ -6,7 +6,7 @@ name: Deskbot
 tagline: Local-first desk voice assistant for a USB speakerphone
 icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
 category: Productivity
-version: "0.2.0"
+version: "0.2.1"
 port: 8747
 description: >-
   Deskbot is a local-first desk assistant for a Raspberry Pi with a USB
@@ -25,15 +25,14 @@ description: >-
 
 developer: Deskbot
 website: https://github.com/fpc26/deskbot
-submitter: Francesco
-submission: https://github.com/fpc26/deskbot
+submitter: fpc26
+submission: https://github.com/fpc26
 repo: https://github.com/fpc26/deskbot
 support: https://github.com/fpc26/deskbot/issues
 gallery:
   - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
 releaseNotes: >-
-  One-paste setup: save an xAI API key and Deskbot is ready. Connect a Grok Bot
-  with one paste. Extra options live under More.
+  App Store listing now credits fpc26.
 dependencies: []
 path: ""
 defaultUsername: ""

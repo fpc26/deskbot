@@ -30,7 +30,7 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.2.0
+ghcr.io/fpc26/deskbot:0.2.1
 ```
 
 ## 3-step setup
@@ -157,8 +157,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.2.0 .
-docker run --rm ghcr.io/fpc26/deskbot:0.2.0 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.2.1 .
+docker run --rm ghcr.io/fpc26/deskbot:0.2.1 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```
@@ -184,8 +184,10 @@ rhasspy Piper binary instead.
 
 ## Credits
 
-Some audio, Vosk, and Piper handling was adapted from the owner's
-`fpc26/KosmoHub` project, which already runs Vosk and Piper on a Raspberry Pi 4:
+Some audio, Vosk, and Piper handling was adapted from
+[fpc26](https://github.com/fpc26)'s
+[KosmoHub](https://github.com/fpc26/KosmoHub) project, which already runs Vosk
+and Piper on a Raspberry Pi 4:
 
 - Vosk small English model `vosk-model-small-en-us-0.15` and the WAV
   transcription loop from `kosmo_stt.py`

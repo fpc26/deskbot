@@ -2,6 +2,11 @@
 FROM python:3.12.8-slim-bookworm
 
 ARG TARGETARCH
+LABEL org.opencontainers.image.title="Deskbot" \
+    org.opencontainers.image.version="0.2.1" \
+    org.opencontainers.image.authors="fpc26" \
+    org.opencontainers.image.url="https://github.com/fpc26" \
+    org.opencontainers.image.source="https://github.com/fpc26/deskbot"
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
