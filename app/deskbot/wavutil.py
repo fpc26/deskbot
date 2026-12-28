@@ -6,6 +6,9 @@ import struct
 import wave
 from pathlib import Path
 
+TARGET_PEAK = 16000
+MAX_CAPTURE_GAIN = 20.0
+
 
 def write_wav(path: Path, pcm: bytes, sample_rate: int = 16000, channels: int = 1) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -56,6 +59,30 @@ def peak_int16(pcm: bytes) -> int:
         return 0
     samples = struct.unpack(f"<{count}h", pcm[: count * 2])
     return max(abs(sample) for sample in samples)
+
+
+def apply_gain(pcm: bytes, gain: float) -> bytes:
+    if not pcm or abs(gain - 1.0) < 0.001:
+        return pcm
+    count = len(pcm) // 2
+    samples = struct.unpack(f"<{count}h", pcm[: count * 2])
+    scaled = [max(-32768, min(32767, int(round(sample * gain)))) for sample in samples]
+    return struct.pack(f"<{count}h", *scaled)
+
+
+def normalize_peak(
+    pcm: bytes,
+    target_peak: int = TARGET_PEAK,
+    max_gain: float = MAX_CAPTURE_GAIN,
+) -> tuple[bytes, float]:
+    """Boost quiet PCM toward target_peak. Gain is capped and never attenuates."""
+    peak = peak_int16(pcm)
+    if peak <= 0:
+        return pcm, 1.0
+    gain = min(float(max_gain), float(target_peak) / float(peak))
+    if gain < 1.0:
+        gain = 1.0
+    return apply_gain(pcm, gain), gain
 
 
 def apply_volume(pcm: bytes, volume: int) -> bytes:

@@ -17,11 +17,12 @@ function show(id, on) {
   $(id).classList.toggle("hidden", !on);
 }
 
-function fillDevices(select, devices, selected, autoId) {
+function fillDevices(select, devices, selected, autoId, autoName) {
   select.innerHTML = "";
   const auto = document.createElement("option");
   auto.value = "";
-  auto.textContent = autoId ? `Auto (${autoId})` : "Auto (first USB device)";
+  const label = autoName || autoId;
+  auto.textContent = label ? `Auto (${label})` : "Auto (Jabra or USB capture)";
   select.appendChild(auto);
   for (const device of devices) {
     const option = document.createElement("option");
@@ -140,12 +141,37 @@ function renderConnect(settings, status) {
   }
 }
 
+function renderMicDiagnostics(status) {
+  const capture = status.last_capture || {};
+  const peak = capture.peak;
+  const micName = status.capture_name || status.capture_device || "unknown";
+  const speakerName = status.playback_name || status.playback_device || "unknown";
+  if ($("device-status")) {
+    $("device-status").textContent = `Mic: ${micName}. Speaker: ${speakerName}.`;
+  }
+  if ($("capture-diag")) {
+    const level = peak == null ? "no capture yet" : `peak ${peak}, RMS ${capture.rms}`;
+    const device = capture.device_name || capture.device || micName;
+    const err = status.last_error || "none";
+    $("capture-diag").textContent = `Last capture: ${level}. Device: ${device}. Last error: ${err}.`;
+  }
+  const hint = $("mic-hint");
+  if (!hint) return;
+  if (status.last_turn_empty) {
+    hint.textContent = `Mic level was very low (peak ${peak ?? 0}). Check the mic mute on the puck.`;
+    show("mic-hint", true);
+  } else {
+    show("mic-hint", false);
+  }
+}
+
 async function refreshStatus() {
   const status = await api("/api/status");
   $("status-line").textContent = status.last_error
     ? `${status.status}: ${status.last_error}`
     : status.status;
   renderTranscript(status.transcript || []);
+  renderMicDiagnostics(status);
   const settings = await api("/api/settings");
   renderConnect(settings, status);
   return status;
@@ -158,8 +184,20 @@ async function loadApp() {
   $("volume").value = settings.volume;
   $("reply_timeout_seconds").value = settings.reply_timeout_seconds || 120;
   $("ntfy_server").value = settings.ntfy_server || "https://ntfy.sh";
-  fillDevices($("capture_device"), devices.capture, settings.capture_device, devices.auto_capture);
-  fillDevices($("playback_device"), devices.playback, settings.playback_device, devices.auto_playback);
+  fillDevices(
+    $("capture_device"),
+    devices.capture,
+    settings.capture_device,
+    devices.auto_capture,
+    devices.auto_capture_name,
+  );
+  fillDevices(
+    $("playback_device"),
+    devices.playback,
+    settings.playback_device,
+    devices.auto_playback,
+    devices.auto_playback_name,
+  );
   const status = await refreshStatus();
   renderConnect(settings, status);
 }
@@ -330,9 +368,15 @@ $("test-mic").onclick = async () => {
   $("status-line").textContent = "Testing mic…";
   try {
     const result = await api("/api/test-mic", { method: "POST", body: "{}" });
-    $("status-line").textContent = `Mic peak ${result.peak}, RMS ${result.rms}`;
+    const heard = result.heard ? result.heard : "(nothing)";
+    const line = `Mic peak ${result.peak}, RMS ${result.rms}. Heard: ${heard}`;
+    $("status-line").textContent = line;
+    if ($("mic-test-result")) $("mic-test-result").textContent = line;
+    await refreshStatus();
   } catch (err) {
     $("status-line").textContent = err.message;
+    if ($("mic-test-result")) $("mic-test-result").textContent = err.message;
+    await refreshStatus().catch(() => {});
   }
 };
 

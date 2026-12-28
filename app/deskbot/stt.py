@@ -7,7 +7,8 @@ import os
 import wave
 from pathlib import Path
 
-from deskbot.wavutil import ensure_mono_16k
+from deskbot.wavutil import ensure_mono_16k, normalize_peak
+from deskbot.wake import wake_grammar
 
 _model = None
 
@@ -47,10 +48,13 @@ def transcribe(wav_path: Path) -> str:
             rec = KaldiRecognizer(get_model(), wf.getframerate())
             rec.SetWords(False)
             parts: list[str] = []
-            while True:
-                data = wf.readframes(4000)
-                if not data:
-                    break
+            pcm = wf.readframes(wf.getnframes())
+            pcm, _gain = normalize_peak(pcm)
+            offset = 0
+            frame_bytes = 4000 * 2
+            while offset < len(pcm):
+                data = pcm[offset : offset + frame_bytes]
+                offset += frame_bytes
                 if rec.AcceptWaveform(data):
                     result = json.loads(rec.Result())
                     if result.get("text"):
@@ -71,5 +75,18 @@ def make_recognizer(sample_rate: int = 16000):
     from vosk import KaldiRecognizer
 
     rec = KaldiRecognizer(get_model(), sample_rate)
+    rec.SetWords(False)
+    return rec
+
+
+def make_wake_recognizer(sample_rate: int = 16000, phrase: str = "hey deskbot"):
+    from vosk import KaldiRecognizer
+
+    grammar = wake_grammar(phrase)
+    try:
+        rec = KaldiRecognizer(get_model(), sample_rate, grammar)
+    except Exception as exc:  # noqa: BLE001 - fall back to open recognition
+        print(f"wake grammar unavailable ({exc}); using open recognition", flush=True)
+        rec = KaldiRecognizer(get_model(), sample_rate)
     rec.SetWords(False)
     return rec

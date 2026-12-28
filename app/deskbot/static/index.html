@@ -30,6 +30,7 @@
         <p id="status-line">Idle</p>
         <button id="talk" type="button">Push to talk</button>
         <p class="hint">Say hey deskbot, or press the button. Speech stays on this device.</p>
+        <p id="mic-hint" class="hint hidden"></p>
       </div>
 
       <div class="card" id="connect-card">
@@ -78,11 +79,14 @@
         <label>Wake phrase <input id="wake_phrase" type="text" /></label>
         <label>Microphone <select id="capture_device"></select></label>
         <label>Speaker <select id="playback_device"></select></label>
+        <p id="device-status" class="hint"></p>
+        <p id="capture-diag" class="hint"></p>
         <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
         <div class="row">
           <button id="test-mic" type="button">Test mic</button>
           <button id="test-speaker" type="button">Test speaker</button>
         </div>
+        <p id="mic-test-result" class="hint"></p>
         <label>Reply timeout, seconds <input id="reply_timeout_seconds" type="number" min="15" max="600" /></label>
         <label>Custom ntfy server <input id="ntfy_server" type="url" /></label>
         <div id="password-more" class="hidden">

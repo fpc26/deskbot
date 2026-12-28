@@ -47,7 +47,10 @@ detect_usb() {
   local bin="arecord"
   [[ "${kind}" == "playback" ]] && bin="aplay"
   local line card device
-  line="$("${bin}" -l 2>/dev/null | grep -iE 'usb|jabra|speak' | head -n1 || true)"
+  line="$("${bin}" -l 2>/dev/null | grep -i 'jabra' | head -n1 || true)"
+  if [[ -z "${line}" ]]; then
+    line="$("${bin}" -l 2>/dev/null | grep -iE 'usb|speak' | head -n1 || true)"
+  fi
   if [[ -z "${line}" ]]; then
     line="$("${bin}" -l 2>/dev/null | grep -E '^card ' | head -n1 || true)"
   fi

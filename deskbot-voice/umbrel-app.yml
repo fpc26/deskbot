@@ -34,7 +34,10 @@ gallery:
 releaseNotes: >-
   Copy message and Copy key now work on a phone when the page is opened over
   plain HTTP. If the browser cannot copy, the text is selected and the page
-  says Long-press to copy.
+  says Long-press to copy. USB mics such as the Jabra puck are unmuted at
+  startup, capture is chosen from the recording device list, quiet audio is
+  boosted before speech recognition, and More shows the mic peak if a turn
+  comes back empty.
 dependencies: []
 path: ""
 defaultUsername: ""

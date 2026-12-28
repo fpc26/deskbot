@@ -244,6 +244,8 @@ def devices(request: Request) -> dict[str, Any]:
         "playback": audio.list_devices("playback"),
         "auto_capture": audio.pick_usb_device("capture"),
         "auto_playback": audio.pick_usb_device("playback"),
+        "auto_capture_name": audio.device_label(audio.pick_usb_device("capture"), "capture"),
+        "auto_playback_name": audio.device_label(audio.pick_usb_device("playback"), "playback"),
     }
 
 

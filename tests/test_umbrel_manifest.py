@@ -63,6 +63,10 @@ def test_setup_page_hides_qr_until_more() -> None:
     assert "Paste the key only into the secure card, never into the chat." in html
     assert "Push to talk" in html
     assert "Recent exchanges" in html
+    assert 'id="mic-hint"' in html
+    assert 'id="capture-diag"' in html
+    assert 'id="device-status"' in html
+    assert "Mic level was very low" in _read(ROOT / "app" / "deskbot" / "static" / "app.js")
     assert "Show setup QR" in html
     assert "Use a local model" not in html
     assert "openai_api_key" not in html

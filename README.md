@@ -95,7 +95,7 @@ sudo ./install.sh
 ```
 
 The script installs Docker if needed, copies the standalone Compose stack to
-`/opt/deskbot`, detects the first USB capture/playback device, pulls the same
+`/opt/deskbot`, detects a Jabra or other USB capture/playback device, pulls the same
 image the Umbrel package uses, enables `deskbot.service`, and prints the setup
 URL plus a QR code.
 
@@ -116,7 +116,13 @@ port 8747 and keeps state in `./data`.
 - **Push to talk** records from the USB mic until you stop speaking, then
   answers out the USB speaker.
 - **Wake phrase** (default `hey deskbot`, on) uses on-device Vosk keyword
-  spotting. openWakeWord pretrained models are not used.
+  spotting. The small English model has no `deskbot` word, so nearby hearings
+  such as `hey desk bot`, `a desk bot`, `hey desk but`, `desk bot`, and
+  `desk got` also wake the device. openWakeWord pretrained models are not used.
+- On startup, and before each capture, Deskbot unmutes the chosen mic card and
+  raises capture controls. Quiet recordings are boosted before Vosk. If a turn
+  comes back empty, the main card shows the mic peak and asks you to check the
+  mute on the puck.
 - Every utterance goes to your Grok Bot. Deskbot says `On it.` right away.
 
 ## Connect my Grok Bot
@@ -153,9 +159,10 @@ For a private relay, set a self-hosted ntfy server URL under **More**.
 Hidden under **More**:
 
 - wake phrase
-- microphone and speaker (Auto picks the first USB device)
+- microphone and speaker (Auto picks capture from `arecord -l`, preferring a Jabra or other USB mic, and picks playback from `aplay -l`)
+- the chosen mic and speaker names, last capture peak/RMS, and the last error
 - volume
-- Test mic and Test speaker
+- Test mic (records 3 seconds, then shows peak, RMS, and what Vosk heard) and Test speaker
 - reply timeout
 - optional settings password (standalone only)
 - custom ntfy server
@@ -215,8 +222,9 @@ and Piper on a Raspberry Pi 4:
   transcription loop from `kosmo_stt.py`
 - Piper CLI flags (`--model`, `--output_file`) and playback timeout sized to
   the WAV length, from `kosmo_tts.py`
-- 16 kHz mono capture, RMS silence threshold 300, 1.2 s hang, from
-  `kosmo_audio_capture.py`
+- 16 kHz mono capture and 1.2 s hang, from `kosmo_audio_capture.py`. The old
+  fixed RMS threshold of 300 is replaced by a noise-floor threshold measured
+  in the first 300 ms.
 - Headless Pi ALSA notes: Jabra SPEAK 510 as USB audio, `plughw` on a Pi with
   no desktop audio server, from the KosmoHub voice systemd unit and Pi runbooks
 - Mic test peak/RMS idea from `kosmo_audio_devices.py`
@@ -234,5 +242,9 @@ sensors, or displays. Wake spotting here is Vosk-only.
 - If the container user cannot open `/dev/snd`, add the host `audio` group
   (GID 29) as this package already does, and confirm the Jabra is visible with
   `arecord -l`.
+- If Push to talk or the wake phrase returns no text, open **More**, run
+  **Test mic**, and check the peak. A peak near 0 usually means the puck mic
+  is muted or the capture card is wrong. The chosen capture device is listed
+  under More.
 - First image pull is a few hundred MB because the Vosk model, Piper binary,
   and kristin voice are baked in.

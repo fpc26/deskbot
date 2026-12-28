@@ -2,16 +2,62 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from deskbot.audio import list_devices
+import struct
+
+from deskbot.audio import (
+    card_index,
+    list_devices,
+    parse_capture_controls,
+    pick_usb_device,
+    speech_threshold,
+)
 from deskbot.auth import password_is_set, session_valid, set_password, verify_password, create_session
-from deskbot.wake import phrase_detected, strip_phrase
-from deskbot.wavutil import apply_volume, resample_mono, rms_int16, write_wav, read_wav
+from deskbot.wake import phrase_detected, strip_phrase, wake_grammar
+from deskbot.wavutil import (
+    apply_volume,
+    normalize_peak,
+    peak_int16,
+    resample_mono,
+    rms_int16,
+    write_wav,
+    read_wav,
+)
 
 
 def test_wake_phrase_normalizes_and_strips() -> None:
     assert phrase_detected("Hey, Deskbot!", "hey deskbot")
     assert not phrase_detected("hello there", "hey deskbot")
     assert strip_phrase("hey deskbot what time is it", "hey deskbot") == "what time is it"
+
+
+def test_wake_accepts_vosk_deskbot_variants() -> None:
+    for heard in (
+        "hey desk bot",
+        "a desk bot",
+        "hey desk but",
+        "desk bot",
+        "hey desk got",
+        "desk got",
+        "Hey, desk bot!",
+    ):
+        assert phrase_detected(heard, "hey deskbot"), heard
+    assert not phrase_detected("hello there", "hey deskbot")
+    assert not phrase_detected("desk", "hey deskbot")
+    assert strip_phrase("hey desk bot what time is it", "hey deskbot") == "what time is it"
+    assert strip_phrase("a desk bot lights on", "hey deskbot") == "lights on"
+    grammar = wake_grammar("hey deskbot")
+    assert "hey desk bot" in grammar
+    assert "a desk bot" in grammar
+    assert "hey desk but" in grammar
+    assert "desk bot" in grammar
+    assert "desk got" in grammar
+    assert "[unk]" in grammar
+    assert "deskbot" not in grammar
+
+
+def test_custom_wake_phrase_stays_specific() -> None:
+    assert phrase_detected("hey computer", "hey computer")
+    assert not phrase_detected("desk bot", "hey computer")
 
 
 def test_password_hash_and_session(tmp_path: Path) -> None:
@@ -38,19 +84,119 @@ def test_wav_volume_and_resample(tmp_path: Path) -> None:
     assert len(up) > len(loaded)
 
 
-def test_parse_alsa_listing(monkeypatch) -> None:
+def _pcm_with_peak(peak: int, count: int = 160) -> bytes:
+    samples = [0] * count
+    samples[0] = peak
+    samples[1] = -peak
+    return struct.pack(f"<{count}h", *samples)
+
+
+def test_normalize_peak_caps_gain_and_leaves_silence() -> None:
+    quiet = _pcm_with_peak(200)
+    boosted, gain = normalize_peak(quiet)
+    assert gain == 20.0
+    assert peak_int16(boosted) == 4000
+    mid = _pcm_with_peak(2000)
+    boosted_mid, mid_gain = normalize_peak(mid)
+    assert mid_gain == 8.0
+    assert peak_int16(boosted_mid) == 16000
+    loud = _pcm_with_peak(20000)
+    same, loud_gain = normalize_peak(loud)
+    assert loud_gain == 1.0
+    assert same == loud
+    silent = b"\x00\x00" * 32
+    unchanged, silent_gain = normalize_peak(silent)
+    assert silent_gain == 1.0
+    assert unchanged == silent
+
+
+def test_adaptive_speech_threshold() -> None:
+    assert speech_threshold(0) == 80
+    assert speech_threshold(10) == 80
+    assert speech_threshold(40) == 120
+    assert speech_threshold(200) == 600
+
+
+def test_quiet_capture_still_returns_full_buffer(monkeypatch, tmp_path: Path) -> None:
+    from deskbot import audio
+
+    chunk = b"\x10\x00" * int(audio.SAMPLE_RATE * audio.CHUNK_MS / 1000)
+    chunks = [chunk] * 8
+
+    class FakeStream:
+        error = ""
+
+        def read(self, _nbytes: int) -> bytes:
+            return chunks.pop(0) if chunks else b""
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(audio, "open_capture_stream", lambda _device: FakeStream())
+    monkeypatch.setattr(audio, "MAX_SECONDS", 0.7)
+    path = audio.record_until_silence("plughw:1,0", max_seconds=0.7, out_path=tmp_path / "quiet.wav")
+    pcm, rate, channels = read_wav(path)
+    assert rate == 16000 and channels == 1
+    assert len(pcm) == 8 * len(chunk)
+    assert peak_int16(pcm) == 16
+
+
+def test_parse_capture_mixer_controls() -> None:
     sample = """
+Simple mixer control 'Speaker',0
+  Capabilities: pvolume pswitch
+  Playback channels: Front Left - Front Right
+Simple mixer control 'Mic',0
+  Capabilities: cvolume cvolume-joined cswitch cswitch-joined
+  Capture channels: Mono
+  Limits: Capture 0 - 30
+  Mono: Capture 0 [0%] [0.00dB] [off]
+Simple mixer control 'Capture',0
+  Capabilities: cvolume cswitch
+  Capture channels: Front Left - Front Right
+Simple mixer control 'Headset',0
+  Capabilities: cswitch cswitch-joined
+"""
+    assert parse_capture_controls(sample) == ["Mic", "Capture", "Headset"]
+    assert card_index("plughw:1,0") == "1"
+    assert card_index("hw:2,0") == "2"
+
+
+def test_parse_alsa_listing(monkeypatch) -> None:
+    capture = """
 **** List of CAPTURE Hardware Devices ****
+card 0: Headphones [bcm2835 Headphones], device 0: bcm2835 Headphones [bcm2835 Headphones]
+card 2: Device [USB Audio Device], device 0: USB Audio [USB Audio]
+card 1: USB [Jabra SPEAK 510 USB], device 0: USB Audio [USB Audio]
+"""
+    playback = """
+**** List of PLAYBACK Hardware Devices ****
 card 0: Headphones [bcm2835 Headphones], device 0: bcm2835 Headphones [bcm2835 Headphones]
 card 1: USB [Jabra SPEAK 510 USB], device 0: USB Audio [USB Audio]
 """
+    calls: list[str] = []
 
     class Result:
-        stdout = sample
-        stderr = ""
-        returncode = 0
+        def __init__(self, stdout: str) -> None:
+            self.stdout = stdout
+            self.stderr = ""
+            self.returncode = 0
 
-    monkeypatch.setattr("deskbot.audio._run", lambda cmd, timeout=10.0: Result())
+    def fake_run(cmd, timeout=10.0):
+        calls.append(cmd[0])
+        if cmd[0] == "arecord":
+            return Result(capture)
+        if cmd[0] == "aplay":
+            return Result(playback)
+        return Result("")
+
+    monkeypatch.setattr("deskbot.audio._run", fake_run)
     devices = list_devices("capture")
-    assert devices[1]["id"] == "plughw:1,0"
-    assert devices[1]["usb"] == "1"
+    assert calls == ["arecord"]
+    assert devices[1]["id"] == "plughw:2,0"
+    assert devices[2]["id"] == "plughw:1,0"
+    assert devices[2]["usb"] == "1"
+    assert pick_usb_device("capture") == "plughw:1,0"
+    calls.clear()
+    assert pick_usb_device("playback") == "plughw:1,0"
+    assert calls == ["aplay"]
