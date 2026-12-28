@@ -49,7 +49,15 @@ button.secondary {
 .check input { width: auto; margin: 0; }
 .hidden { display: none; }
 .error { color: var(--danger); }
-.qr-card { text-align: center; }
+button.text-link {
+  width: auto;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  font-weight: 600;
+  text-align: left;
+}
+.qr-card { text-align: center; margin-top: 12px; }
 #setup-qr {
   width: 196px;
   height: 196px;

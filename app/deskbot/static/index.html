@@ -13,12 +13,6 @@
       <p class="tag">Local speech on this device. Only text goes to the brain.</p>
     </header>
 
-    <section class="card qr-card">
-      <h2>Open this page</h2>
-      <img id="setup-qr" alt="QR code for the Deskbot setup page" />
-      <p class="hint" id="setup-url"></p>
-    </section>
-
     <section id="gate" class="card hidden">
       <h2>Sign in</h2>
       <p>Enter the optional settings password for this device.</p>
@@ -56,10 +50,18 @@
         <p id="bot-status" class="hint"></p>
       </div>
 
-      <div class="card">
+    </section>
+
+    <section id="more-card" class="card hidden">
         <button id="more-toggle" type="button" class="secondary">More</button>
         <div id="more" class="hidden">
           <h2>More</h2>
+          <button id="show-qr" type="button" class="text-link">Show setup QR (for another device)</button>
+          <div id="qr-panel" class="hidden qr-card">
+            <img id="setup-qr" alt="QR code for the Deskbot setup page" />
+            <p class="hint" id="setup-url"></p>
+          </div>
+          <div id="more-settings" class="hidden">
           <label>Brain
             <select id="brain">
               <option value="openai">xAI / OpenAI-compatible</option>
@@ -102,9 +104,11 @@
           </div>
           <button id="save" type="button">Save settings</button>
           <p id="save-msg" class="hint"></p>
+          </div>
         </div>
-      </div>
+    </section>
 
+    <section id="app-extra" class="hidden">
       <div class="card">
         <h2>Recent exchanges</h2>
         <ol id="transcript"></ol>

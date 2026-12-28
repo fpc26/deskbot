@@ -36,9 +36,10 @@ ghcr.io/fpc26/deskbot:0.2.1
 ## 3-step setup
 
 1. **Install** Deskbot (Umbrel or the standalone script below).
-2. **Open** the setup page. Scan the QR code on the page, in the install
-   output, or in the container logs. Then paste your xAI API key. Get a key at
-   [https://console.x.ai](https://console.x.ai).
+2. **Open** the setup page and paste your xAI API key. Get a key at
+   [https://console.x.ai](https://console.x.ai). The install output and
+   container logs print a QR code for opening the page on another device.
+   On the page, that QR is under **More**.
 3. **Talk.** Say `hey deskbot`, or press Push to talk. Optional: tap
    **Connect my Grok Bot**, copy the message into the bot chat, and paste the
    bot's reply back.
@@ -140,6 +141,7 @@ Hidden under **More**:
 - system prompt
 - wake phrase
 - audio devices and volume
+- setup QR for another device
 - optional settings password (standalone only)
 - clear the stored API key or webhook secret
 - bot name, webhook URL, header, and HMAC mode

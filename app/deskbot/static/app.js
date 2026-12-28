@@ -48,17 +48,26 @@ function renderTranscript(items) {
   }
 }
 
-async function loadQr() {
-  $("setup-qr").src = `/setup-qr.svg?ts=${Date.now()}`;
+async function loadSetupInfo() {
   try {
     const info = await api("/api/setup-info");
-    $("setup-url").textContent = info.setup_url || window.location.origin;
+    if ($("setup-url")) {
+      $("setup-url").textContent = info.setup_url || window.location.origin;
+    }
     if ($("bot-message")) {
       $("bot-message").value = info.bot_connect_message || "";
     }
   } catch (_err) {
-    $("setup-url").textContent = window.location.origin;
+    if ($("setup-url")) {
+      $("setup-url").textContent = window.location.origin;
+    }
   }
+}
+
+async function showSetupQr() {
+  $("setup-qr").src = `/setup-qr.svg?ts=${Date.now()}`;
+  await loadSetupInfo();
+  show("qr-panel", true);
 }
 
 async function refreshStatus() {
@@ -98,23 +107,30 @@ async function loadApp() {
 }
 
 async function boot() {
-  await loadQr();
+  await loadSetupInfo();
   const session = await api("/api/session");
   show("password-more", session.auth_mode === "standalone");
   if (!session.authenticated) {
     show("gate", true);
     show("setup", false);
     show("app", false);
+    show("app-extra", false);
+    show("more-card", false);
     return;
   }
   show("gate", false);
+  show("more-card", true);
   if (!session.key_set) {
     show("setup", true);
     show("app", false);
+    show("app-extra", false);
+    show("more-settings", false);
     return;
   }
   show("setup", false);
   show("app", true);
+  show("app-extra", true);
+  show("more-settings", true);
   await loadApp();
 }
 
@@ -173,6 +189,17 @@ $("more-toggle").onclick = () => {
   const open = $("more").classList.contains("hidden");
   show("more", open);
   $("more-toggle").textContent = open ? "Hide more" : "More";
+};
+
+$("show-qr").onclick = async () => {
+  const open = $("qr-panel").classList.contains("hidden");
+  if (open) {
+    await showSetupQr();
+    $("show-qr").textContent = "Hide setup QR";
+  } else {
+    show("qr-panel", false);
+    $("show-qr").textContent = "Show setup QR (for another device)";
+  }
 };
 
 $("save").onclick = async () => {

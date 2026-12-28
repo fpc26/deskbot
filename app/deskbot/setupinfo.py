@@ -1,4 +1,4 @@
-"""Setup URL and QR helpers for the page, logs, and install script."""
+"""Setup URL and QR helpers for logs, install output, and a future LCD."""
 
 from __future__ import annotations
 

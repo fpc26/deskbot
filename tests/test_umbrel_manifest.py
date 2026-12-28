@@ -37,6 +37,14 @@ def test_compose_uses_app_proxy_and_app_data_dir() -> None:
     assert "/dev/snd" in compose
 
 
+def test_setup_page_hides_qr_until_more() -> None:
+    html = _read(ROOT / "app" / "deskbot" / "static" / "index.html")
+    assert 'id="setup-key"' in html
+    assert "Show setup QR (for another device)" in html
+    assert html.index('id="setup"') < html.index('id="more-card"')
+    assert 'class="card qr-card"' not in html.split('id="setup"')[0]
+
+
 def test_standalone_compose_has_no_umbrel_vars() -> None:
     compose = _read(ROOT / "docker-compose.yml")
     assert "APP_DATA_DIR" not in compose

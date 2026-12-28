@@ -32,7 +32,8 @@ support: https://github.com/fpc26/deskbot/issues
 gallery:
   - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
 releaseNotes: >-
-  App Store listing now credits fpc26.
+  App Store listing now credits fpc26. The setup page opens on the API key
+  field; the setup QR is under More.
 dependencies: []
 path: ""
 defaultUsername: ""
