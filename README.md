@@ -33,7 +33,7 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.3.6
+ghcr.io/fpc26/deskbot:0.3.6@sha256:cdfdc15b6967069177038ff31f08938815cb8370462abe1332b53739d153db6c
 ```
 
 ## 3-step setup

@@ -1,6 +1,6 @@
 services:
   server:
-    image: ghcr.io/fpc26/deskbot:0.3.6
+    image: ghcr.io/fpc26/deskbot:0.3.6@sha256:cdfdc15b6967069177038ff31f08938815cb8370462abe1332b53739d153db6c
     restart: unless-stopped
     user: "1000:1000"
     group_add:
@@ -17,7 +17,7 @@ services:
       AUTH_MODE: standalone
       PORT: "8080"
       SETUP_PORT: "8747"
-      DESKBOT_IMAGE_DIGEST: ""
+      DESKBOT_IMAGE_DIGEST: "cdfdc15b6967"
       CAPTURE_DEVICE: ${CAPTURE_DEVICE:-}
       PLAYBACK_DEVICE: ${PLAYBACK_DEVICE:-}
     mem_limit: 1g
