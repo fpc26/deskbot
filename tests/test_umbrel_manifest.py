@@ -15,7 +15,7 @@ def test_store_and_app_ids() -> None:
     manifest = _read(ROOT / "deskbot-voice" / "umbrel-app.yml")
     assert "id: deskbot-voice" in manifest
     assert "name: Deskbot" in manifest
-    assert 'version: "0.3.1"' in manifest
+    assert 'version: "0.3.2"' in manifest
     assert "submitter: fpc26" in manifest
     assert "developer: fpc26" in manifest
     assert "submission: https://github.com/fpc26" in manifest
@@ -45,7 +45,7 @@ def test_compose_uses_app_proxy_and_app_data_dir() -> None:
     assert "APP_PORT: 8080" in compose
     assert "${APP_DATA_DIR}/data" in compose
     assert "build:" not in compose
-    assert "ghcr.io/fpc26/deskbot:0.3.1" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.2" in compose
     assert "/dev/snd" in compose
 
 
@@ -77,7 +77,7 @@ def test_standalone_compose_has_no_umbrel_vars() -> None:
     assert "APP_DATA_DIR" not in compose
     assert "app_proxy" not in compose
     assert "AUTH_MODE: standalone" in compose
-    assert "ghcr.io/fpc26/deskbot:0.3.1" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.2" in compose
 
 
 def test_mit_license_and_third_party_notices() -> None:

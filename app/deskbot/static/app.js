@@ -48,6 +48,44 @@ function renderTranscript(items) {
   }
 }
 
+let signingKey = "";
+let keyShown = false;
+let toastTimer = 0;
+
+function showToast(message) {
+  const toast = $("toast");
+  toast.textContent = message;
+  show("toast", true);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => show("toast", false), 1800);
+}
+
+function renderSigningKey() {
+  const field = $("signing-key");
+  field.value = keyShown ? signingKey : "•".repeat(signingKey.length);
+}
+
+function selectField(field) {
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+}
+
+async function copyFromField(text, field) {
+  const result = await DeskbotCopy.copyText(text, window);
+  if (result === "copied") {
+    showToast("Copied");
+    return;
+  }
+  if (field === $("signing-key") && !keyShown) {
+    keyShown = true;
+    $("toggle-key").textContent = "Hide";
+    renderSigningKey();
+  }
+  selectField(field);
+  $("bot-status").textContent = "Long-press to copy";
+}
+
 function fitMessageBox() {
   const box = $("bot-message");
   if (!box) return;
@@ -158,9 +196,10 @@ $("connect-btn").onclick = async () => {
   try {
     const info = await api("/api/connect-start", { method: "POST", body: "{}" });
     $("bot-message").value = info.bot_connect_message || "";
-    $("signing-key").value = info.signing_key || "";
-    $("signing-key").type = "password";
+    signingKey = info.signing_key || "";
+    keyShown = false;
     $("toggle-key").textContent = "Show";
+    renderSigningKey();
     show("connect-idle", false);
     show("connect-done", false);
     show("connect-flow", true);
@@ -172,41 +211,24 @@ $("connect-btn").onclick = async () => {
 };
 
 $("copy-bot").onclick = async () => {
-  const text = $("bot-message").value;
-  try {
-    await navigator.clipboard.writeText(text);
-    $("bot-status").textContent = "Copied. Paste it into your Grok Bot chat.";
-  } catch (_err) {
-    $("bot-message").select();
-    $("bot-status").textContent = "Select the message and copy it.";
-  }
+  await copyFromField($("bot-message").value, $("bot-message"));
 };
 
 $("copy-key").onclick = async () => {
-  const text = $("signing-key").value;
-  try {
-    await navigator.clipboard.writeText(text);
-    $("bot-status").textContent = "Key copied. Paste it only into the secure card, never into the chat.";
-  } catch (_err) {
-    $("signing-key").type = "text";
-    $("signing-key").select();
-    $("bot-status").textContent = "Select the key and copy it.";
-  }
+  await copyFromField(signingKey, $("signing-key"));
 };
 
 $("toggle-key").onclick = () => {
-  const hidden = $("signing-key").type === "password";
-  $("signing-key").type = hidden ? "text" : "password";
-  $("toggle-key").textContent = hidden ? "Hide" : "Show";
+  keyShown = !keyShown;
+  $("toggle-key").textContent = keyShown ? "Hide" : "Show";
+  renderSigningKey();
 };
 
 $("clear-clipboard").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText("");
-    $("clipboard-note").textContent = "Clipboard cleared.";
-  } catch (_err) {
-    $("clipboard-note").textContent = "Could not clear the clipboard. Clear it yourself.";
-  }
+  const result = await DeskbotCopy.copyText("", window);
+  $("clipboard-note").textContent = result === "copied"
+    ? "Clipboard cleared."
+    : "Could not clear the clipboard. Clear it yourself.";
 };
 
 $("save-bot").onclick = async () => {

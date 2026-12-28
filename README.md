@@ -33,7 +33,7 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.3.1
+ghcr.io/fpc26/deskbot:0.3.2
 ```
 
 ## 3-step setup
@@ -46,6 +46,12 @@ ghcr.io/fpc26/deskbot:0.3.1
    webhook URL the bot sends back. Deskbot sends a signed test request and
    speaks the reply when it arrives. Copied keys stay in the clipboard; use
    **Clear clipboard** after a successful test.
+
+On a phone, the page is usually opened over plain HTTP, so the browser copy
+API is unavailable. Copy message and Copy key still copy when the browser
+allows it. If copying fails, the text is selected and the page says
+**Long-press to copy**. Tap **Show** to see the signing key; it stays hidden
+until then.
 
 Then say `hey deskbot`, or press Push to talk. Deskbot says `On it.` and later
 speaks the bot's answer.
@@ -162,8 +168,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.3.1 .
-docker run --rm ghcr.io/fpc26/deskbot:0.3.1 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.3.2 .
+docker run --rm ghcr.io/fpc26/deskbot:0.3.2 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```

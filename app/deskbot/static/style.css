@@ -76,3 +76,23 @@ button.text-link {
 #transcript li { margin: 8px 0; }
 #more { margin-top: 12px; }
 .step { margin: 16px 0 8px; }
+textarea[readonly] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+#signing-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  resize: vertical;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: #eef6ef;
+  color: #122018;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-weight: 700;
+  z-index: 10;
+}

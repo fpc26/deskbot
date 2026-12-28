@@ -49,7 +49,7 @@
           <button id="copy-bot" type="button">Copy message</button>
           <p class="step"><strong>2.</strong> When your bot shows a secure key card, tap Copy key here and paste it into that card.</p>
           <label>Signing key
-            <input id="signing-key" type="password" readonly autocomplete="off" />
+            <textarea id="signing-key" rows="2" readonly autocomplete="off" spellcheck="false"></textarea>
           </label>
           <div class="row">
             <button id="copy-key" type="button">Copy key</button>
@@ -102,6 +102,8 @@
       </div>
     </section>
   </main>
+  <div id="toast" class="toast hidden" role="status">Copied</div>
+  <script src="/static/copy.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

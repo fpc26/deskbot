@@ -3,7 +3,7 @@ FROM python:3.12.8-slim-bookworm
 
 ARG TARGETARCH
 LABEL org.opencontainers.image.title="Deskbot" \
-    org.opencontainers.image.version="0.3.1" \
+    org.opencontainers.image.version="0.3.2" \
     org.opencontainers.image.authors="fpc26" \
     org.opencontainers.image.url="https://github.com/fpc26" \
     org.opencontainers.image.source="https://github.com/fpc26/deskbot" \

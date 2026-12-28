@@ -6,7 +6,7 @@ name: Deskbot
 tagline: Local-first desk voice assistant for a USB speakerphone
 icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 category: Productivity
-version: "0.3.1"
+version: "0.3.2"
 port: 8747
 description: >-
   Deskbot is a Raspberry Pi way to talk to your own Grok Bot. Speech-to-text
@@ -32,9 +32,9 @@ support: https://github.com/fpc26/deskbot/issues
 gallery:
   - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 releaseNotes: >-
-  The signing key is no longer pasted into the bot chat. Connect now uses a
-  secure key card, then the webhook URL. Deskbot now uses the owner-picked
-  app icon.
+  Copy message and Copy key now work on a phone when the page is opened over
+  plain HTTP. If the browser cannot copy, the text is selected and the page
+  says Long-press to copy.
 dependencies: []
 path: ""
 defaultUsername: ""
