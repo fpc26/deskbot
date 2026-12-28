@@ -17,6 +17,8 @@ DEFAULT_MODEL = "grok-4.20-non-reasoning"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "webhook_url": "",
+    "reply_transport": "ntfy",
+    "reply_base_url": "",
     "ntfy_server": "https://ntfy.sh",
     "reply_timeout_seconds": 120,
     "wake_enabled": True,
@@ -38,6 +40,8 @@ TRANSCRIPT_FILE = "transcript.json"
 MAX_TRANSCRIPT = 12
 PUBLIC_SETTING_KEYS = (
     "webhook_url",
+    "reply_transport",
+    "reply_base_url",
     "ntfy_server",
     "reply_timeout_seconds",
     "wake_enabled",
@@ -92,6 +96,8 @@ def load_settings(root: Path | None = None) -> dict[str, Any]:
     settings["wake_enabled"] = bool(settings.get("wake_enabled", True))
     settings["wake_phrase"] = str(settings.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
     settings["webhook_url"] = str(settings.get("webhook_url") or "").strip()
+    settings["reply_transport"] = _clean_transport(settings.get("reply_transport"))
+    settings["reply_base_url"] = _clean_reply_base_url(settings.get("reply_base_url"))
     settings["ntfy_server"] = str(settings.get("ntfy_server") or "https://ntfy.sh").strip() or "https://ntfy.sh"
     settings["reply_timeout_seconds"] = _clamp_timeout(settings.get("reply_timeout_seconds", 120))
     settings["openai_model"] = str(settings.get("openai_model") or "").strip() or DEFAULT_MODEL
@@ -110,6 +116,8 @@ def save_settings(settings: dict[str, Any], root: Path | None = None) -> dict[st
     cleaned["wake_enabled"] = bool(cleaned.get("wake_enabled"))
     cleaned["wake_phrase"] = str(cleaned.get("wake_phrase") or "hey deskbot").strip() or "hey deskbot"
     cleaned["webhook_url"] = str(cleaned.get("webhook_url") or "").strip()
+    cleaned["reply_transport"] = _clean_transport(cleaned.get("reply_transport"))
+    cleaned["reply_base_url"] = _clean_reply_base_url(cleaned.get("reply_base_url"))
     cleaned["ntfy_server"] = str(cleaned.get("ntfy_server") or "https://ntfy.sh").strip().rstrip("/") or "https://ntfy.sh"
     cleaned["reply_timeout_seconds"] = _clamp_timeout(cleaned.get("reply_timeout_seconds", 120))
     cleaned["capture_device"] = str(cleaned.get("capture_device") or "").strip()
@@ -175,6 +183,12 @@ def load_transcript(root: Path | None = None) -> list[dict[str, str]]:
     return cleaned
 
 
+def clear_transcript(root: Path | None = None) -> list[dict[str, str]]:
+    root = root or data_dir()
+    _write_json(root / TRANSCRIPT_FILE, [], mode=0o644)
+    return []
+
+
 def append_transcript(user: str, assistant: str, root: Path | None = None) -> list[dict[str, str]]:
     root = root or data_dir()
     items = load_transcript(root)
@@ -182,6 +196,26 @@ def append_transcript(user: str, assistant: str, root: Path | None = None) -> li
     items = items[-MAX_TRANSCRIPT:]
     _write_json(root / TRANSCRIPT_FILE, items, mode=0o644)
     return items
+
+
+def _clean_transport(value: Any) -> str:
+    chosen = str(value or "").strip().lower()
+    return "direct" if chosen == "direct" else "ntfy"
+
+
+def _clean_reply_base_url(value: Any) -> str:
+    from urllib.parse import urlparse
+
+    raw = str(value or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return ""
+    if parsed.username or parsed.password:
+        return ""
+    path = parsed.path.rstrip("/")
+    return f"{parsed.scheme}://{parsed.netloc}{path}"
 
 
 def _clamp_volume(value: Any) -> int:

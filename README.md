@@ -33,7 +33,7 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.3.3@sha256:12d3df6e8792ced01cb6c674e9c52639fd16f04809ae304dfad4a79c96e371e7
+ghcr.io/fpc26/deskbot:0.3.4
 ```
 
 ## 3-step setup
@@ -117,12 +117,14 @@ port 8747 and keeps state in `./data`.
   answers out the USB speaker.
 - **Wake phrase** (default `hey deskbot`, on) uses on-device Vosk keyword
   spotting. The small English model has no `deskbot` word, so nearby hearings
-  such as `hey desk bot`, `a desk bot`, `hey desk but`, `desk bot`, and
-  `desk got` also wake the device. openWakeWord pretrained models are not used.
-- On startup, and before each capture, Deskbot unmutes the chosen mic card and
-  raises capture controls. Quiet recordings are boosted before Vosk. If a turn
-  comes back empty, the main card shows the mic peak and asks you to check the
-  mute on the puck.
+  such as `hey desk bot`, `a desk bot`, and `hey desk but` also wake the device.
+  A bare `desk bot` or `desk got` does not. openWakeWord pretrained models are
+  not used.
+- On startup Deskbot unmutes the chosen mic card and raises capture controls.
+  After the wake phrase, the same microphone stream keeps recording, including
+  a short pre-roll, so the start of the question is not dropped. Quiet
+  recordings are boosted before Vosk. If a turn comes back empty, the main card
+  shows the mic peak and asks you to check the mute on the puck.
 - Every utterance goes to your Grok Bot. Deskbot says `On it.` right away.
 
 ## Connect my Grok Bot
@@ -134,12 +136,26 @@ screen, with Show and Copy key. Paste that key only into the secure card, never
 into the chat. The bot then creates a routine named Deskbot with a webhook
 trigger. Each request is signed in `X-Deskbot-Signature` as
 `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`.
-The body is compact JSON `{"text":"...","reply_to":"https://ntfy.sh/<topic>"}`.
+The body is compact JSON. It always includes `text` and `prompt_id`. The reply
+fields depend on the delivery method chosen under **More**.
 
 Grok Bot webhook routines only acknowledge that a run started, so the bot posts
-its spoken answer to `reply_to`. Deskbot subscribes to that ntfy topic, strips
-markdown and links, and speaks the text with Piper after a short chime. If no
-reply arrives within 120 seconds (editable under **More**), Deskbot says
+its spoken answer back to Deskbot. Under **More**, choose one reply delivery
+method:
+
+- **Direct HTTP.** The bot POSTs JSON to `/api/reply` on a URL that can reach
+  this Deskbot: a LAN address, a VPN, Tailscale, WireGuard, or a reverse proxy.
+  The POST uses the same `X-Deskbot-Signature` header as the outbound webhook.
+  Optional **Deskbot reply URL** is included as `reply_to` when you set it.
+  Leave it blank if the bot routine already knows the Deskbot address.
+- **ntfy relay.** The bot POSTs plain text to `reply_to`. Deskbot subscribes to
+  that topic. This works when the device is behind NAT and you do not want to
+  expose it. The default public server is `ntfy.sh`; you can use a server you
+  host.
+
+Deskbot strips markdown and links, then speaks the text with Piper after a short
+chime. The reply is stored with the question that prompted it. If no reply
+arrives within 120 seconds (editable under **More**), Deskbot says
 `Your bot is still working. The answer will be on your phone.` A late reply is
 still spoken if it arrives within 10 minutes.
 
@@ -149,10 +165,10 @@ typical Grok Bot webhook looks like
 Deskbot warns if it does not match that pattern, then sends a signed test
 request: `This is a Deskbot connection test. Reply: Deskbot connected.`
 
-**Privacy.** The default relay is the public `ntfy.sh` server. That server, and
-anyone who knows the topic, can see the reply text. The topic and signing
-secret are long random values stored on the device and never logged in full.
-For a private relay, set a self-hosted ntfy server URL under **More**.
+**Privacy.** Direct HTTP keeps the reply on the path between the bot and this
+Deskbot. The ntfy relay can use the public `ntfy.sh` server, and anyone who
+knows the topic can see that reply text. The topic and signing secret are long
+random values stored on the device and never logged in full.
 
 ## More
 
@@ -163,9 +179,12 @@ Hidden under **More**:
 - the chosen mic and speaker names, last capture peak/RMS, and the last error
 - volume
 - Test mic (records 3 seconds, then shows peak, RMS, and what Vosk heard) and Test speaker
+- reply delivery: Direct HTTP or ntfy relay
+- optional Deskbot reply URL for Direct HTTP
 - reply timeout
 - optional settings password (standalone only)
-- custom ntfy server
+- ntfy server, when ntfy relay is selected
+- Clear history, on the Recent exchanges card
 - Show setup QR
 
 ## How to test without the Pi
@@ -175,8 +194,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.3.3 .
-docker run --rm ghcr.io/fpc26/deskbot:0.3.3 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.3.4 .
+docker run --rm ghcr.io/fpc26/deskbot:0.3.4 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```

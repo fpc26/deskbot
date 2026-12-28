@@ -52,6 +52,9 @@ button.secondary {
 .talk-card button { font-size: 1.2rem; padding: 16px; }
 .row { display: flex; gap: 8px; }
 .row button { width: 50%; }
+.history-head { align-items: center; justify-content: space-between; }
+.history-head h2 { margin: 0; }
+.history-head button { width: auto; margin: 0; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { width: auto; margin: 0; }
 .hidden { display: none; }

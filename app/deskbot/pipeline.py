@@ -11,8 +11,6 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-import httpx
-
 from deskbot import __version__, audio, stt, tts
 from deskbot.brain import BrainError, ask_brain, handle_utterance
 from deskbot.config import (
@@ -21,14 +19,8 @@ from deskbot.config import (
     load_settings,
     load_transcript,
 )
-from deskbot.ntfy import (
-    STILL_WORKING,
-    accept_message,
-    parse_event,
-    reply_watch,
-    speak_limiter,
-    subscribe_url,
-)
+from deskbot.ntfy import STILL_WORKING, reply_watch, speak_limiter
+from deskbot.reply_transport import ReplyEvent, get_transport
 from deskbot.routing import CONNECT_TEST_REPLY
 from deskbot.wake import phrase_detected, strip_phrase
 from deskbot.wavutil import normalize_peak, peak_int16, read_wav, rms_int16, write_wav
@@ -75,7 +67,8 @@ class VoicePipeline:
         capture = audio.resolve_device(settings["capture_device"], "capture")
         playback = audio.resolve_device(settings["playback_device"], "playback")
         audio.log_chosen_devices(capture, playback)
-        audio.prepare_capture(capture)
+        audio.prepare_capture(capture, force=True)
+        threading.Thread(target=tts.warm_phrase_cache, daemon=True).start()
         self._wake_thread = threading.Thread(target=self._wake_loop, daemon=True)
         self._wake_thread.start()
 
@@ -104,12 +97,22 @@ class VoicePipeline:
             "speaker_playing": self.speaker_playing,
         }
 
-    def run_turn(self, source: str = "ptt", wav_path: Path | None = None) -> dict[str, str]:
+    def run_turn(
+        self,
+        source: str = "ptt",
+        wav_path: Path | None = None,
+        stream: audio.CaptureStream | None = None,
+        preroll: bytes = b"",
+        noise_rms: float | None = None,
+    ) -> dict[str, str]:
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("A voice turn is already running")
         try:
-            self._pause_wake_capture()
-            return self._run_turn_locked(source, wav_path)
+            if stream is None:
+                self._pause_wake_capture()
+            else:
+                self._wake_pause.set()
+            return self._run_turn_locked(source, wav_path, stream, preroll, noise_rms)
         finally:
             self.status = "idle" if self.status != "test" else "test"
             self._resume_wake_capture()
@@ -191,11 +194,30 @@ class VoicePipeline:
         self.speaker_playing = False
         return {"ok": True, "stopped": True}
 
-    def speak_incoming(self, phrase: str, chime: bool = True) -> None:
+    def deliver_reply(self, event: ReplyEvent) -> dict[str, Any]:
+        text = (event.text or "").strip()
+        if not text:
+            raise RuntimeError("Reply text is empty")
+        if self.connect_test.get("state") == "waiting":
+            self.connect_test = {
+                "state": "ok",
+                "detail": text or CONNECT_TEST_REPLY,
+                "warning": self.connect_test.get("warning") or "",
+            }
+        pending = reply_watch.take(event.prompt_id)
+        user = pending.user if pending else ""
+        if speak_limiter.allow() or os.environ.get("TEST_MODE", "").strip() in ("1", "true", "yes"):
+            self.speak_incoming(text, chime=True, user_text=user)
+        else:
+            append_transcript(user, text)
+        return {"ok": True, "user": user, "assistant": text, "prompt_id": pending.prompt_id if pending else ""}
+
+    def speak_incoming(self, phrase: str, chime: bool = True, user_text: str = "") -> None:
         settings = load_settings()
         playback = audio.resolve_device(settings["playback_device"], "playback")
         acquired = self._lock.acquire(timeout=30)
         if not acquired:
+            append_transcript(user_text, phrase)
             return
         try:
             self._pause_wake_capture()
@@ -209,7 +231,7 @@ class VoicePipeline:
             tts.synthesize(phrase, path)
             if os.environ.get("TEST_MODE", "").strip() not in ("1", "true", "yes"):
                 audio.play_wav(path, playback, settings["volume"])
-            append_transcript("", phrase)
+            append_transcript(user_text, phrase)
         finally:
             self.status = "idle" if self.status != "test" else "test"
             self._resume_wake_capture()
@@ -234,7 +256,14 @@ class VoicePipeline:
     def request_ptt(self) -> None:
         self._ptt.set()
 
-    def _run_turn_locked(self, source: str, wav_path: Path | None) -> dict[str, str]:
+    def _run_turn_locked(
+        self,
+        source: str,
+        wav_path: Path | None,
+        stream: audio.CaptureStream | None,
+        preroll: bytes,
+        noise_rms: float | None,
+    ) -> dict[str, str]:
         settings = load_settings()
         secrets = load_secrets()
         capture = audio.resolve_device(settings["capture_device"], "capture")
@@ -243,7 +272,12 @@ class VoicePipeline:
         try:
             if wav_path is None:
                 self.status = "listening"
-                wav_path = audio.record_until_silence(capture)
+                wav_path = audio.record_until_silence(
+                    capture,
+                    stream=stream,
+                    preroll=preroll,
+                    noise_rms=noise_rms,
+                )
             pcm, _rate, _ch = read_wav(wav_path)
             _boosted, gain = normalize_peak(pcm)
             self.status = "transcribing"
@@ -251,6 +285,9 @@ class VoicePipeline:
             self._remember_capture(capture, pcm, user_text, gain)
             if source == "wake":
                 user_text = strip_phrase(user_text, settings["wake_phrase"]) or user_text
+            if source == "wake" and not user_text and not audio.last_record_heard_speech:
+                self.last_turn_empty = True
+                return {"user": "", "assistant": "", "wav": ""}
             if not user_text:
                 reply = "I didn't catch that."
                 self.last_turn_empty = True
@@ -286,6 +323,8 @@ class VoicePipeline:
 
     def _pause_wake_capture(self) -> None:
         self._wake_pause.set()
+        if self._wake_thread is not None and threading.current_thread() is self._wake_thread:
+            return
         audio.release_capture_device()
         self._wake_idle.wait(timeout=3)
 
@@ -307,48 +346,56 @@ class VoicePipeline:
                     self._safe_turn("ptt")
                 continue
             try:
-                self._listen_for_wake(settings)
+                handoff = self._listen_for_wake(settings)
             except Exception as exc:  # noqa: BLE001
                 self.last_error = str(exc)
                 time.sleep(1.5)
+                continue
+            if handoff is None:
+                continue
+            source, stream, preroll, noise_rms = handoff
+            self._safe_turn(source, stream=stream, preroll=preroll, noise_rms=noise_rms)
 
-    def _listen_for_wake(self, settings: dict[str, Any]) -> None:
+    def _listen_for_wake(
+        self,
+        settings: dict[str, Any],
+    ) -> tuple[str, audio.CaptureStream, bytes, float | None] | None:
         capture = audio.resolve_device(settings["capture_device"], "capture")
         rec = stt.make_wake_recognizer(audio.SAMPLE_RATE, settings["wake_phrase"])
         stream = audio.open_capture_stream(capture)
         chunk_bytes = int(audio.SAMPLE_RATE * audio.CHUNK_MS / 1000) * 2
+        handed_off = False
         try:
             while not self._stop.is_set():
                 if self._wake_pause.is_set():
-                    return
+                    return None
                 latest = load_settings()
                 if not latest.get("wake_enabled"):
-                    return
+                    return None
                 if self._ptt.is_set():
                     self._ptt.clear()
-                    stream.kill()
-                    self._safe_turn("ptt")
-                    return
+                    handed_off = True
+                    return ("ptt", stream, stream.preroll(), stream.noise_rms)
                 chunk = stream.read(chunk_bytes, timeout=0.4)
                 if not chunk:
                     if self._wake_pause.is_set() or self._stop.is_set():
-                        return
+                        return None
                     if stream.poll() is None:
                         continue
                     raise RuntimeError(stream.error or "Microphone stream ended")
-                boosted, _gain = normalize_peak(chunk)
                 heard = ""
-                if rec.AcceptWaveform(boosted):
+                if rec.AcceptWaveform(chunk):
                     heard = json.loads(rec.Result()).get("text") or ""
                 else:
                     heard = json.loads(rec.PartialResult()).get("partial") or ""
                 if phrase_detected(heard, latest["wake_phrase"]):
-                    stream.kill()
-                    self._safe_turn("wake")
-                    return
+                    handed_off = True
+                    return ("wake", stream, stream.preroll(), stream.noise_rms)
         finally:
-            stream.close()
+            if not handed_off:
+                stream.close()
             self._wake_idle.set()
+        return None
 
     def _remember_capture(self, device: str, pcm: bytes, heard: str, gain: float) -> None:
         self.last_capture = {
@@ -360,57 +407,38 @@ class VoicePipeline:
             "gain": round(gain, 2),
         }
 
-    def _safe_turn(self, source: str) -> None:
+    def _safe_turn(
+        self,
+        source: str,
+        stream: audio.CaptureStream | None = None,
+        preroll: bytes = b"",
+        noise_rms: float | None = None,
+    ) -> None:
         try:
-            self.run_turn(source)
+            self.run_turn(source, stream=stream, preroll=preroll, noise_rms=noise_rms)
         except Exception as exc:  # noqa: BLE001
             self.last_error = str(exc)
             self.status = "idle"
+            if stream is not None:
+                stream.close()
 
     def _reply_loop(self) -> None:
-        delay = 1.0
         while not self._stop.is_set():
             settings = load_settings()
-            topic = load_secrets().get("ntfy_topic") or ""
-            if not topic:
-                self._stop.wait(2)
-                continue
-            url = subscribe_url(topic, settings, since=reply_watch.since())
+            transport = get_transport(settings)
             try:
-                timeout = httpx.Timeout(connect=10.0, read=90.0, write=10.0, pool=10.0)
-                with httpx.Client(timeout=timeout) as client:
-                    with client.stream("GET", url) as response:
-                        response.raise_for_status()
-                        delay = 1.0
-                        for line in response.iter_lines():
-                            if self._stop.is_set():
-                                return
-                            if not reply_watch.pending():
-                                continue
-                            event = parse_event(line)
-                            text = accept_message(event, reply_watch.since())
-                            if not text:
-                                continue
-                            stamp = 0.0
-                            try:
-                                stamp = float((event or {}).get("time") or 0)
-                            except (TypeError, ValueError):
-                                stamp = 0.0
-                            reply_watch.mark_answered(stamp)
-                            if self.connect_test.get("state") == "waiting":
-                                self.connect_test = {
-                                    "state": "ok",
-                                    "detail": text or CONNECT_TEST_REPLY,
-                                    "warning": self.connect_test.get("warning") or "",
-                                }
-                            if speak_limiter.allow():
-                                self.speak_incoming(text)
+                transport.listen(self._stop, self._on_reply)
             except Exception:
                 self.last_error = "Reply listener reconnecting"
             if self._stop.is_set():
                 return
-            self._stop.wait(delay)
-            delay = min(delay * 2, 30.0)
+            self._stop.wait(0.5)
+
+    def _on_reply(self, event: ReplyEvent) -> None:
+        try:
+            self.deliver_reply(event)
+        except Exception as exc:  # noqa: BLE001
+            self.last_error = str(exc)
 
     def _timeout_loop(self) -> None:
         while not self._stop.wait(1):

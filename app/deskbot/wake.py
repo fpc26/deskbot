@@ -16,11 +16,7 @@ WAKE_VARIANTS = (
     "a desk bot",
     "a desk but",
     "a desk got",
-    "desk bot",
-    "desk but",
-    "desk got",
     "hey deskbot",
-    "deskbot",
 )
 GRAMMAR_PHRASES = (
     "hey desk bot",

@@ -68,7 +68,10 @@
       </div>
 
       <div class="card">
-        <h2>Recent exchanges</h2>
+        <div class="row history-head">
+          <h2>Recent exchanges</h2>
+          <button id="clear-history" type="button" class="secondary">Clear history</button>
+        </div>
         <ol id="transcript"></ol>
       </div>
     </section>
@@ -88,8 +91,18 @@
           <button id="test-speaker" type="button">Test speaker</button>
         </div>
         <p id="mic-test-result" class="hint"></p>
+        <label>Reply delivery
+          <select id="reply_transport">
+            <option value="direct">Direct HTTP</option>
+            <option value="ntfy">ntfy relay</option>
+          </select>
+        </label>
+        <p id="reply-help" class="hint"></p>
+        <label id="reply-base-wrap">Deskbot reply URL
+          <input id="reply_base_url" type="url" placeholder="http://deskbot.local:8747" />
+        </label>
         <label>Reply timeout, seconds <input id="reply_timeout_seconds" type="number" min="15" max="600" /></label>
-        <label>Custom ntfy server <input id="ntfy_server" type="url" /></label>
+        <label id="ntfy-wrap">ntfy server <input id="ntfy_server" type="url" placeholder="https://ntfy.sh" /></label>
         <div id="password-more" class="hidden">
           <label>Optional settings password <input id="new-password" type="password" autocomplete="new-password" /></label>
           <div class="row">

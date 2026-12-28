@@ -8,7 +8,8 @@ from typing import Any
 
 import httpx
 
-from deskbot.ntfy import ensure_connect_secrets, reply_url, reply_watch
+from deskbot.ntfy import ensure_connect_secrets, reply_watch
+from deskbot.reply_transport import webhook_reply_fields
 from deskbot.routing import BOT_SENT_REPLY, CONNECT_TEST_TEXT, route_utterance
 from deskbot.sign import signature_header
 
@@ -55,8 +56,7 @@ def handle_utterance(
         if openai_brain_enabled():
             return ask_brain(prompt, settings, secrets, client)
         return payload
-    post_bot_request(payload, settings, secrets, client)
-    reply_watch.mark_sent()
+    post_bot_request(payload, settings, secrets, client, user_text=prompt)
     return BOT_SENT_REPLY
 
 
@@ -65,22 +65,38 @@ def post_bot_request(
     settings: dict[str, Any],
     secrets: dict[str, str],
     client: httpx.Client | None = None,
-) -> None:
+    user_text: str = "",
+    prompt_id: str = "",
+) -> str:
     stored = dict(secrets)
-    if not stored.get("webhook_secret") or not stored.get("ntfy_topic"):
+    if not stored.get("webhook_secret"):
         stored.update(ensure_connect_secrets())
     url = str(settings.get("webhook_url") or "").strip()
     if not url:
         raise BrainError("Webhook URL is empty")
-    topic = stored.get("ntfy_topic") or ""
     secret = stored.get("webhook_secret") or ""
-    if not topic or not secret:
-        raise BrainError("Deskbot signing secret or reply topic is missing")
-    payload = {"text": text, "reply_to": reply_url(topic, settings)}
+    if not secret:
+        raise BrainError("Deskbot signing secret is missing")
+    try:
+        reply_fields = webhook_reply_fields(settings, stored)
+    except RuntimeError as exc:
+        stored.update(ensure_connect_secrets())
+        try:
+            reply_fields = webhook_reply_fields(settings, stored)
+        except RuntimeError:
+            raise BrainError(str(exc)) from exc
+    token = reply_watch.mark_sent(prompt_id=prompt_id, user=user_text or text)
+    payload = {"text": text, "prompt_id": token}
+    payload.update(reply_fields)
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     headers.update(signature_header(secret, body))
-    _post_raw(url, body, headers, client, timeout=WEBHOOK_TIMEOUT)
+    try:
+        _post_raw(url, body, headers, client, timeout=WEBHOOK_TIMEOUT)
+    except Exception:
+        reply_watch.take(token)
+        raise
+    return token
 
 
 def send_connect_test(
@@ -88,8 +104,7 @@ def send_connect_test(
     secrets: dict[str, str],
     client: httpx.Client | None = None,
 ) -> None:
-    post_bot_request(CONNECT_TEST_TEXT, settings, secrets, client)
-    reply_watch.mark_sent()
+    post_bot_request(CONNECT_TEST_TEXT, settings, secrets, client, user_text=CONNECT_TEST_TEXT)
 
 
 def _ask_openai(

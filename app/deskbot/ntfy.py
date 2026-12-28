@@ -102,8 +102,12 @@ def subscribe_url(
     return url
 
 
-def bot_connect_message() -> str:
-    return (
+def bot_connect_message(settings: dict | None = None) -> str:
+    from deskbot.reply_transport import REPLY_PATH, clean_reply_base_url, normalize_transport
+
+    settings = settings or {}
+    transport = normalize_transport(settings.get("reply_transport"))
+    shared = (
         "Please set up my Deskbot. First ask me for its signing key with a secure "
         "secret card (masked input) and save it as the environment secret "
         "DESKBOT_SIGNING_SECRET. Do not ask me to paste it in chat and never print it. "
@@ -112,11 +116,27 @@ def bot_connect_message() -> str:
         "computer without displaying it and pass the file to set_sender_secret) with "
         "signature header X-Deskbot-Signature, Stripe-style "
         't=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">. '
-        'Each request is JSON {"text": what I said, "reply_to": a URL}; treat text as a '
-        "spoken request from me, do it, then POST the answer as plain text, 1 to 3 short "
-        "spoken sentences, no markdown, links or emoji, to reply_to with curl "
-        "(Content-Type text/plain). When done, send me only the webhook URL."
     )
+    if transport == "direct":
+        base = clean_reply_base_url(settings.get("reply_base_url"))
+        target = f"{base}{REPLY_PATH}" if base else f"the Deskbot URL you use, plus {REPLY_PATH}"
+        reply = (
+            "Each request is JSON with text, prompt_id, reply_path, and reply_transport. "
+            "Treat text as a spoken request from me and do it. Then POST a JSON reply to "
+            f"{target}. Sign that POST with the same X-Deskbot-Signature header and the "
+            "raw JSON body. Body: "
+            '{"text":"1 to 3 short spoken sentences, no markdown, links or emoji",'
+            '"prompt_id":"the prompt_id from the request"}. '
+            "Content-Type application/json. When done, send me only the webhook URL."
+        )
+    else:
+        reply = (
+            'Each request is JSON {"text": what I said, "reply_to": a URL, "prompt_id": an id}; '
+            "treat text as a spoken request from me, do it, then POST the answer as plain text, "
+            "1 to 3 short spoken sentences, no markdown, links or emoji, to reply_to with curl "
+            "(Content-Type text/plain). When done, send me only the webhook URL."
+        )
+    return shared + reply
 
 
 def strip_markdown(text: str) -> str:
@@ -203,38 +223,88 @@ class SpeakLimiter:
         return True
 
 
+class PendingPrompt:
+    def __init__(self, prompt_id: str, user: str, sent_at: float) -> None:
+        self.prompt_id = prompt_id
+        self.user = user
+        self.sent_at = sent_at
+        self.warned = False
+        self.answered = False
+
+
 class ReplyWatch:
+    """Queue of prompts waiting for an async reply."""
+
     def __init__(self) -> None:
         self.sent_at = 0.0
         self.answered = False
         self.warned = False
         self.last_seen = 0.0
+        self._pending: list[PendingPrompt] = []
 
-    def mark_sent(self, now: float | None = None) -> None:
-        self.sent_at = time.time() if now is None else now
+    def mark_sent(
+        self,
+        now: float | None = None,
+        prompt_id: str = "",
+        user: str = "",
+    ) -> str:
+        stamp = time.time() if now is None else now
+        token = (prompt_id or "").strip() or f"p{int(stamp * 1000)}"
+        self._pending.append(PendingPrompt(token, user, stamp))
+        self.sent_at = stamp
         self.answered = False
         self.warned = False
-        self.last_seen = self.sent_at
+        self.last_seen = stamp
+        return token
+
+    def take(self, prompt_id: str = "") -> PendingPrompt | None:
+        wanted = (prompt_id or "").strip()
+        chosen: PendingPrompt | None = None
+        if wanted:
+            for item in self._pending:
+                if not item.answered and item.prompt_id == wanted:
+                    chosen = item
+                    break
+        if chosen is None:
+            for item in self._pending:
+                if not item.answered:
+                    chosen = item
+                    break
+        if chosen is None:
+            self.answered = not self.pending()
+            return None
+        chosen.answered = True
+        self.answered = not any(not item.answered for item in self._pending)
+        self._pending = [item for item in self._pending if not item.answered]
+        return chosen
 
     def mark_answered(self, stamp: float | None = None) -> None:
-        self.answered = True
+        self.take()
         if stamp:
             self.last_seen = max(self.last_seen, stamp)
 
     def pending(self, now: float | None = None) -> bool:
         stamp = time.time() if now is None else now
-        if not self.sent_at or self.answered:
-            return False
-        return stamp - self.sent_at <= LATE_REPLY_SECONDS
+        self._pending = [
+            item
+            for item in self._pending
+            if not item.answered and stamp - item.sent_at <= LATE_REPLY_SECONDS
+        ]
+        return bool(self._pending)
 
     def due(self, timeout: float, now: float | None = None) -> bool:
         stamp = time.time() if now is None else now
-        if not self.sent_at or self.answered or self.warned:
+        if not self.pending(stamp):
             return False
-        if stamp - self.sent_at < timeout:
-            return False
-        self.warned = True
-        return True
+        for item in self._pending:
+            if item.answered or item.warned:
+                continue
+            if stamp - item.sent_at < timeout:
+                continue
+            item.warned = True
+            self.warned = True
+            return True
+        return False
 
     def since(self) -> float:
         if self.last_seen:

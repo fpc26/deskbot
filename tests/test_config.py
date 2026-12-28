@@ -18,6 +18,8 @@ def test_defaults_and_roundtrip(tmp_path: Path) -> None:
     assert settings["wake_enabled"] is True
     assert settings["reply_timeout_seconds"] == 120
     assert settings["ntfy_server"] == "https://ntfy.sh"
+    assert settings["reply_transport"] == "ntfy"
+    assert settings["reply_base_url"] == ""
     save_settings(
         {"wake_phrase": "hello desk", "volume": 140, "reply_timeout_seconds": 5},
         tmp_path,

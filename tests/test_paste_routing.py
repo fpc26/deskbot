@@ -73,9 +73,11 @@ def test_handle_utterance_posts_signed_compact_json() -> None:
     assert reply == BOT_SENT_REPLY
     assert seen["url"] == GROK_URL
     assert seen["type"] == "application/json"
-    assert seen["body"] == (
-        b'{"text":"water the plants","reply_to":"https://ntfy.sh/' + TOPIC.encode() + b'"}'
-    )
+    payload = json.loads(seen["body"].decode())
+    assert payload["text"] == "water the plants"
+    assert payload["reply_to"] == "https://ntfy.sh/" + TOPIC
+    assert payload["reply_transport"] == "ntfy"
+    assert payload["prompt_id"]
     stamp = seen["sig"].split(",")[0]
     assert stamp.startswith("t=")
     expected = sign_body(SECRET, seen["body"], timestamp=int(stamp[2:]))

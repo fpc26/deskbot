@@ -6,7 +6,7 @@ name: Deskbot
 tagline: Local-first desk voice assistant for a USB speakerphone
 icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 category: Productivity
-version: "0.3.3"
+version: "0.3.4"
 port: 8747
 description: >-
   Deskbot is a Raspberry Pi way to talk to your own Grok Bot. Speech-to-text
@@ -32,11 +32,12 @@ support: https://github.com/fpc26/deskbot/issues
 gallery:
   - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 releaseNotes: >-
-  Update to 0.3.3. The main screen shows the running version so you can confirm
-  the new image. More always shows the mic peak, RMS, and last error. Test mic
-  records for 3 seconds and then shows what was heard, or the exact microphone
-  error. Test speaker plays once and stops; press Stop to cut it off. The Jabra
-  mic capture switch is turned on before recording.
+  Update to 0.3.4. Reply delivery can use Direct HTTP or an ntfy relay. Direct
+  HTTP accepts a signed POST at /api/reply, which works on a LAN, VPN, or
+  reverse proxy. ntfy stays available for installs behind NAT. Wake detection
+  keeps the microphone open so the start of a question is not clipped. Recent
+  exchanges can be cleared, and bot replies stay attached to the question that
+  prompted them.
 dependencies: []
 path: ""
 defaultUsername: ""

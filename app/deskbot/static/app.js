@@ -39,6 +39,8 @@ function renderTranscript(items) {
   if (!items.length) {
     const empty = document.createElement("li");
     empty.textContent = "No exchanges yet.";
+    empty.style.listStyle = "none";
+    empty.style.marginLeft = "-18px";
     list.appendChild(empty);
     return;
   }
@@ -186,6 +188,20 @@ async function refreshStatus() {
   return status;
 }
 
+function renderReplyTransport(settings) {
+  const transport = settings.reply_transport === "direct" ? "direct" : "ntfy";
+  if ($("reply_transport")) $("reply_transport").value = transport;
+  if ($("reply_base_url")) $("reply_base_url").value = settings.reply_base_url || "";
+  const direct = transport === "direct";
+  show("reply-base-wrap", direct);
+  show("ntfy-wrap", !direct);
+  if ($("reply-help")) {
+    $("reply-help").textContent = direct
+      ? "Direct HTTP: your bot POSTs a signed JSON reply to this Deskbot at /api/reply. Use this on a LAN, VPN, Tailscale, WireGuard, or a reverse proxy. Leave the reply URL blank if the bot routine already knows how to reach this device."
+      : "ntfy relay: your bot POSTs the spoken answer to the reply_to URL. Use this when Deskbot is behind NAT and you do not want to expose it. The default public server is ntfy.sh; you can point this at a server you host.";
+  }
+}
+
 async function loadApp() {
   const settings = await api("/api/settings");
   const devices = await api("/api/devices");
@@ -193,6 +209,7 @@ async function loadApp() {
   $("volume").value = settings.volume;
   $("reply_timeout_seconds").value = settings.reply_timeout_seconds || 120;
   $("ntfy_server").value = settings.ntfy_server || "https://ntfy.sh";
+  renderReplyTransport(settings);
   fillDevices(
     $("capture_device"),
     devices.capture,
@@ -302,6 +319,22 @@ $("disconnect-btn").onclick = async () => {
   await loadApp();
 };
 
+$("reply_transport").onchange = () => {
+  renderReplyTransport({
+    reply_transport: $("reply_transport").value,
+    reply_base_url: $("reply_base_url").value,
+  });
+};
+
+$("clear-history").onclick = async () => {
+  try {
+    await api("/api/clear-history", { method: "POST", body: "{}" });
+    renderTranscript([]);
+  } catch (err) {
+    $("status-line").textContent = err.message;
+  }
+};
+
 $("more-toggle").onclick = () => {
   const open = $("more").classList.contains("hidden");
   show("more", open);
@@ -330,6 +363,8 @@ $("save").onclick = async () => {
         playback_device: $("playback_device").value,
         volume: Number($("volume").value),
         reply_timeout_seconds: Number($("reply_timeout_seconds").value),
+        reply_transport: $("reply_transport").value,
+        reply_base_url: $("reply_base_url").value,
         ntfy_server: $("ntfy_server").value,
       }),
     });

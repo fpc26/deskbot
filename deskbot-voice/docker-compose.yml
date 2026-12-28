@@ -7,7 +7,7 @@ services:
       APP_PORT: 8080
 
   server:
-    image: ghcr.io/fpc26/deskbot:0.3.3@sha256:12d3df6e8792ced01cb6c674e9c52639fd16f04809ae304dfad4a79c96e371e7
+    image: ghcr.io/fpc26/deskbot:0.3.4
     restart: on-failure
     user: "1000:1000"
     group_add:
@@ -22,5 +22,5 @@ services:
       AUTH_MODE: umbrel
       PORT: "8080"
       SETUP_PORT: "8747"
-      DESKBOT_IMAGE_DIGEST: "12d3df6e8792"
+      DESKBOT_IMAGE_DIGEST: ""
     mem_limit: 1g

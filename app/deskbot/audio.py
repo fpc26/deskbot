@@ -36,6 +36,8 @@ MIN_SPEECH_THRESHOLD = 80.0
 CAPTURE_PERCENT = 100
 PLAYBACK_HARD_TIMEOUT = 60.0
 TEST_SPEAKER_TIMEOUT = 5.0
+PREROLL_SECONDS = 0.8
+DEVICE_CACHE_SECONDS = 20.0
 
 _CARD_RE = re.compile(
     r"^card\s+(\d+):\s+(\S+)\s+\[([^\]]+)\],\s+device\s+(\d+):\s+(.+)$"
@@ -49,6 +51,9 @@ _play_proc: subprocess.Popen[str] | None = None
 _play_stop = threading.Event()
 _live_captures: list["CaptureStream"] = []
 _capture_lock = threading.Lock()
+_device_cache: dict[str, tuple[float, list[dict[str, str]]]] = {}
+_prepared_card = ""
+last_record_heard_speech = False
 
 
 def _run(cmd: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
@@ -58,8 +63,16 @@ def _run(cmd: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess[s
         return subprocess.CompletedProcess(cmd, 1, "", str(exc))
 
 
-def list_devices(kind: str) -> list[dict[str, str]]:
+def clear_device_cache() -> None:
+    _device_cache.clear()
+
+
+def list_devices(kind: str, refresh: bool = False) -> list[dict[str, str]]:
     """kind is 'capture' or 'playback'. Capture uses arecord -l only."""
+    now = time.time()
+    cached = _device_cache.get(kind)
+    if not refresh and cached and now - cached[0] < DEVICE_CACHE_SECONDS:
+        return [dict(item) for item in cached[1]]
     binary = "arecord" if kind == "capture" else "aplay"
     result = _run([binary, "-l"])
     devices: list[dict[str, str]] = []
@@ -79,7 +92,8 @@ def list_devices(kind: str) -> list[dict[str, str]]:
                 "usb": _looks_usb(f"{card_id} {card_name} {device_name}"),
             }
         )
-    return devices
+    _device_cache[kind] = (now, devices)
+    return [dict(item) for item in devices]
 
 
 def _device_rank(device: dict[str, str]) -> tuple[int, str]:
@@ -197,10 +211,13 @@ def _is_capture_control(name: str, caps: str) -> bool:
     return _name_is_capture(name)
 
 
-def prepare_capture(device: str) -> list[str]:
+def prepare_capture(device: str, force: bool = False) -> list[str]:
     """Unmute and raise capture controls on the chosen card. Logs each change."""
+    global _prepared_card
     resolved = device if card_index(device) is not None else resolve_device(device, "capture")
     card = card_index(resolved)
+    if card and not force and card == _prepared_card:
+        return []
     if card is None and resolved in ("", "default"):
         card = card_index(pick_usb_device("capture"))
     if card is None:
@@ -227,6 +244,7 @@ def prepare_capture(device: str) -> list[str]:
         print(f"capture mixer card {card}: " + "; ".join(changed), flush=True)
     else:
         print(f"capture mixer card {card}: no capture controls changed", flush=True)
+    _prepared_card = str(card)
     return changed
 
 
@@ -313,8 +331,14 @@ def record_until_silence(
     device: str,
     max_seconds: float = MAX_SECONDS,
     out_path: Path | None = None,
+    stream: "CaptureStream | None" = None,
+    preroll: bytes = b"",
+    noise_rms: float | None = None,
 ) -> Path:
-    stream = open_capture_stream(device)
+    global last_record_heard_speech
+    own_stream = stream is None
+    if stream is None:
+        stream = open_capture_stream(device)
     chunk_bytes = int(SAMPLE_RATE * CHUNK_MS / 1000) * 2
     frames: list[bytes] = []
     noise_chunks: list[bytes] = []
@@ -323,6 +347,16 @@ def record_until_silence(
     threshold: float | None = None
     started = time.time()
     noise_ms = 0
+    if preroll:
+        frames.append(preroll)
+    if noise_rms is not None:
+        threshold = speech_threshold(noise_rms)
+        print(
+            f"capture noise floor {noise_rms:.1f}, speech threshold {threshold:.1f}",
+            flush=True,
+        )
+        if preroll and rms_int16(preroll) >= threshold:
+            heard_speech = True
     try:
         while time.time() - started < max_seconds:
             chunk = stream.read(chunk_bytes, timeout=1.0)
@@ -356,7 +390,10 @@ def record_until_silence(
                 break
     finally:
         stream.close()
+        if own_stream:
+            pass
     pcm = b"".join(frames)
+    last_record_heard_speech = heard_speech
     if not pcm:
         detail = stream.error or "no samples"
         raise RuntimeError(detail)
@@ -480,6 +517,8 @@ class CaptureStream:
         self._channels = 1
         self._pending = b""
         self._stderr = bytearray()
+        self._ring = bytearray()
+        self.noise_rms: float | None = None
         with _capture_lock:
             _live_captures.append(self)
         try:
@@ -550,7 +589,21 @@ class CaptureStream:
             out += converted[:need]
             if len(converted) > need:
                 self._pending += converted[need:]
+        if out:
+            self._remember(out)
         return out
+
+    def preroll(self) -> bytes:
+        return bytes(self._ring)
+
+    def _remember(self, data: bytes) -> None:
+        self._ring.extend(data)
+        limit = int(SAMPLE_RATE * PREROLL_SECONDS) * 2
+        if len(self._ring) > limit:
+            del self._ring[: len(self._ring) - limit]
+        level = rms_int16(data)
+        if self.noise_rms is None or level < self.noise_rms:
+            self.noise_rms = level
 
     def _stop_proc(self) -> None:
         proc = self._proc

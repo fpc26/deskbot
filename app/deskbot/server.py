@@ -22,8 +22,19 @@ from deskbot.auth import (
     verify_password,
 )
 from deskbot.brain import BrainError, send_connect_test
-from deskbot.config import load_secrets, load_settings, public_settings, save_settings
+from deskbot.config import (
+    clear_transcript,
+    load_secrets,
+    load_settings,
+    public_settings,
+    save_settings,
+)
 from deskbot.ntfy import bot_connect_message, ensure_connect_secrets
+from deskbot.reply_transport import (
+    MAX_REPLY_BODY,
+    authenticate_direct_reply,
+    parse_direct_reply,
+)
 from deskbot.paste import PasteError, parse_bot_paste
 from deskbot.pipeline import pipeline
 from deskbot.setupinfo import print_setup_banner, qr_svg, request_setup_url, setup_url
@@ -45,6 +56,8 @@ class BotPasteBody(BaseModel):
 
 class SettingsBody(BaseModel):
     ntfy_server: str | None = None
+    reply_transport: str | None = None
+    reply_base_url: str | None = None
     reply_timeout_seconds: int | None = None
     wake_phrase: str | None = None
     capture_device: str | None = None
@@ -185,7 +198,7 @@ def connect_start(request: Request) -> dict[str, str]:
     _require_auth(request)
     secrets = ensure_connect_secrets()
     return {
-        "bot_connect_message": bot_connect_message(),
+        "bot_connect_message": bot_connect_message(load_settings()),
         "signing_key": secrets["webhook_secret"],
     }
 
@@ -280,6 +293,34 @@ def test_speaker(request: Request) -> dict[str, Any]:
 def stop_audio(request: Request) -> dict[str, bool]:
     _require_auth(request)
     return pipeline.stop_audio()
+
+
+@app.post("/api/clear-history")
+def clear_history(request: Request) -> dict[str, Any]:
+    _require_auth(request)
+    return {"ok": True, "transcript": clear_transcript()}
+
+
+@app.post("/api/reply")
+async def api_reply(request: Request) -> dict[str, Any]:
+    length = request.headers.get("content-length") or ""
+    if length.isdigit() and int(length) > MAX_REPLY_BODY:
+        raise HTTPException(413, "Reply is too large")
+    body = await request.body()
+    if len(body) > MAX_REPLY_BODY:
+        raise HTTPException(413, "Reply is too large")
+    secret = load_secrets().get("webhook_secret") or ""
+    header = request.headers.get("x-deskbot-signature") or ""
+    if not authenticate_direct_reply(secret, body, header):
+        raise HTTPException(401, "Invalid reply signature")
+    try:
+        event = parse_direct_reply(body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    try:
+        return pipeline.deliver_reply(event)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, str(exc)) from exc
 
 
 def _require_auth(request: Request) -> None:

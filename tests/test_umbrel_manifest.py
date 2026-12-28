@@ -15,7 +15,7 @@ def test_store_and_app_ids() -> None:
     manifest = _read(ROOT / "deskbot-voice" / "umbrel-app.yml")
     assert "id: deskbot-voice" in manifest
     assert "name: Deskbot" in manifest
-    assert 'version: "0.3.3"' in manifest
+    assert 'version: "0.3.4"' in manifest
     agents = _read(ROOT / "AGENTS.md")
     contributing = _read(ROOT / "CONTRIBUTING.md")
     assert "Never republish" in agents
@@ -51,7 +51,7 @@ def test_compose_uses_app_proxy_and_app_data_dir() -> None:
     assert "APP_PORT: 8080" in compose
     assert "${APP_DATA_DIR}/data" in compose
     assert "build:" not in compose
-    assert "ghcr.io/fpc26/deskbot:0.3.3@sha256:12d3df6e8792ced01cb6c674e9c52639fd16f04809ae304dfad4a79c96e371e7" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.4" in compose
     assert "/dev/snd" in compose
 
 
@@ -69,6 +69,9 @@ def test_setup_page_hides_qr_until_more() -> None:
     assert "Paste the key only into the secure card, never into the chat." in html
     assert "Push to talk" in html
     assert "Recent exchanges" in html
+    assert "Clear history" in html
+    assert "Direct HTTP" in html
+    assert "ntfy relay" in html
     assert 'id="mic-hint"' in html
     assert 'id="capture-diag"' in html
     assert 'id="device-status"' in html
@@ -90,7 +93,7 @@ def test_standalone_compose_has_no_umbrel_vars() -> None:
     assert "APP_DATA_DIR" not in compose
     assert "app_proxy" not in compose
     assert "AUTH_MODE: standalone" in compose
-    assert "ghcr.io/fpc26/deskbot:0.3.3@sha256:12d3df6e8792ced01cb6c674e9c52639fd16f04809ae304dfad4a79c96e371e7" in compose
+    assert "ghcr.io/fpc26/deskbot:0.3.4" in compose
 
 
 def test_mit_license_and_third_party_notices() -> None:

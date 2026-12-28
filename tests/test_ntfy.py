@@ -56,6 +56,12 @@ def test_bot_message_is_self_contained_and_omits_secret() -> None:
     assert "curl" in message
     assert "Content-Type text/plain" in message
     assert "send me only the webhook URL" in message
+    direct = bot_connect_message({"reply_transport": "direct", "reply_base_url": ""})
+    assert "/api/reply" in direct
+    assert "prompt_id" in direct
+    assert "application/json" in direct
+    assert "ts.net" not in direct
+    assert "tailc" not in direct
 
 
 def test_strip_markdown_and_cap_length() -> None:

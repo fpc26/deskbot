@@ -38,14 +38,15 @@ def test_wake_accepts_vosk_deskbot_variants() -> None:
         "hey desk bot",
         "a desk bot",
         "hey desk but",
-        "desk bot",
         "hey desk got",
-        "desk got",
         "Hey, desk bot!",
     ):
         assert phrase_detected(heard, "hey deskbot"), heard
     assert not phrase_detected("hello there", "hey deskbot")
     assert not phrase_detected("desk", "hey deskbot")
+    assert not phrase_detected("desk bot", "hey deskbot")
+    assert not phrase_detected("desk got", "hey deskbot")
+    assert not phrase_detected("desk but", "hey deskbot")
     assert strip_phrase("hey desk bot what time is it", "hey deskbot") == "what time is it"
     assert strip_phrase("a desk bot lights on", "hey deskbot") == "lights on"
     grammar = wake_grammar("hey deskbot")
@@ -201,8 +202,11 @@ card 1: USB [Jabra SPEAK 510 USB], device 0: USB Audio [USB Audio]
             return Result(playback)
         return Result("")
 
+    from deskbot.audio import clear_device_cache
+
+    clear_device_cache()
     monkeypatch.setattr("deskbot.audio._run", fake_run)
-    devices = list_devices("capture")
+    devices = list_devices("capture", refresh=True)
     assert calls == ["arecord"]
     assert devices[1]["id"] == "plughw:2,0"
     assert devices[2]["id"] == "plughw:1,0"
