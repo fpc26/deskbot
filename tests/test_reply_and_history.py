@@ -56,6 +56,30 @@ def test_reply_rejects_bad_signature_and_oversize(tmp_path: Path, monkeypatch) -
         assert oversize.status_code == 413
 
 
+def test_umbrel_mode_reply_needs_hmac_not_a_browser_cookie(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("TEST_MODE", "1")
+    monkeypatch.setenv("AUTH_MODE", "umbrel")
+    save_secrets({"webhook_secret": SECRET}, tmp_path)
+    monkeypatch.setattr(pipeline, "speak_incoming", lambda *args, **kwargs: None)
+    from deskbot.server import app
+
+    body = b'{"text":"Signed reply."}'
+    with TestClient(app) as client:
+        denied = client.post("/api/reply", content=body, headers={"Content-Type": "application/json"})
+        assert denied.status_code == 401
+        accepted = client.post(
+            "/api/reply",
+            content=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Deskbot-Signature": sign_body(SECRET, body),
+            },
+        )
+        assert accepted.status_code == 200
+        assert accepted.json()["assistant"] == "Signed reply."
+
+
 def test_signed_reply_is_delivered_and_attributed(tmp_path: Path, monkeypatch) -> None:
     spoken: list[tuple[str, str]] = []
 

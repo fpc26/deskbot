@@ -33,7 +33,7 @@ Compose files pull this prebuilt multi-arch image (Umbrel does not build images
 on the device):
 
 ```text
-ghcr.io/fpc26/deskbot:0.3.4
+ghcr.io/fpc26/deskbot:0.3.5
 ```
 
 ## 3-step setup
@@ -148,6 +148,18 @@ method:
   The POST uses the same `X-Deskbot-Signature` header as the outbound webhook.
   Optional **Deskbot reply URL** is included as `reply_to` when you set it.
   Leave it blank if the bot routine already knows the Deskbot address.
+
+  On Umbrel, send that POST to the app port `8747`, path `/api/reply`. Do not
+  send an Umbrel browser cookie. Umbrel's app gateway leaves only `/api/reply`
+  outside the Umbrel login, and Deskbot still requires a valid signature.
+  The web UI and the other `/api` routes stay behind the Umbrel login.
+
+  ```bash
+  curl -sS -X POST "http://<umbrel-host>:8747/api/reply" \
+    -H "Content-Type: application/json" \
+    -H "X-Deskbot-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\">" \
+    --data '{"text":"It is noon.","prompt_id":"<prompt_id from the request>"}'
+  ```
 - **ntfy relay.** The bot POSTs plain text to `reply_to`. Deskbot subscribes to
   that topic. This works when the device is behind NAT and you do not want to
   expose it. The default public server is `ntfy.sh`; you can use a server you
@@ -194,8 +206,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 
-docker build -t ghcr.io/fpc26/deskbot:0.3.4 .
-docker run --rm ghcr.io/fpc26/deskbot:0.3.4 python -m deskbot.smoke
+docker build -t ghcr.io/fpc26/deskbot:0.3.5 .
+docker run --rm ghcr.io/fpc26/deskbot:0.3.5 python -m deskbot.smoke
 docker compose -f docker-compose.ci.yml up -d
 curl -fsS http://127.0.0.1:8747/health
 ```
