@@ -6,7 +6,7 @@ set -euo pipefail
 
 INSTALL_DIR="${INSTALL_DIR:-/opt/deskbot}"
 REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/fpc26/deskbot/main}"
-IMAGE="${IMAGE:-ghcr.io/fpc26/deskbot:0.3.3}"
+IMAGE="${IMAGE:-ghcr.io/fpc26/deskbot:0.3.3@sha256:12d3df6e8792ced01cb6c674e9c52639fd16f04809ae304dfad4a79c96e371e7}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Run as root: sudo $0" >&2
