@@ -6,7 +6,8 @@ LABEL org.opencontainers.image.title="Deskbot" \
     org.opencontainers.image.version="0.3.1" \
     org.opencontainers.image.authors="fpc26" \
     org.opencontainers.image.url="https://github.com/fpc26" \
-    org.opencontainers.image.source="https://github.com/fpc26/deskbot"
+    org.opencontainers.image.source="https://github.com/fpc26/deskbot" \
+    org.opencontainers.image.licenses="MIT"
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -67,6 +68,7 @@ RUN curl -fsSL -o /tmp/vosk.zip https://alphacephei.com/vosk/models/vosk-model-s
         "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/kristin/medium/MODEL_CARD?download=true"
 
 COPY app /app/app
+COPY LICENSE THIRD_PARTY_NOTICES.md /app/
 ENV PYTHONPATH=/app/app
 
 RUN chown -R 1000:1000 /data /app /opt/models \

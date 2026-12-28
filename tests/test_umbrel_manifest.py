@@ -27,6 +27,16 @@ def test_store_and_app_ids() -> None:
     assert "xai" not in manifest.lower()
     assert "paste an xai" not in manifest.lower()
     assert (ROOT / "deskbot-voice").is_dir()
+    assert "deskbot-voice/icon.png" in manifest
+    assert "icon.svg" not in manifest
+    icon = ROOT / "deskbot-voice" / "icon.png"
+    assert icon.is_file()
+    data = icon.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
+    assert width == height
+    assert width >= 256
 
 
 def test_compose_uses_app_proxy_and_app_data_dir() -> None:
@@ -41,6 +51,13 @@ def test_compose_uses_app_proxy_and_app_data_dir() -> None:
 
 def test_setup_page_hides_qr_until_more() -> None:
     html = _read(ROOT / "app" / "deskbot" / "static" / "index.html")
+    assert 'rel="icon"' in html
+    assert "apple-touch-icon" in html
+    assert 'src="/static/logo.png"' in html
+    assert (ROOT / "app" / "deskbot" / "static" / "favicon.ico").is_file()
+    assert (ROOT / "app" / "deskbot" / "static" / "apple-touch-icon.png").is_file()
+    assert (ROOT / "app" / "deskbot" / "static" / "logo.png").is_file()
+    assert (ROOT / "assets" / "deskbot-icon.jpg").is_file()
     assert "Connect my Grok Bot" in html
     assert "Copy key" in html
     assert "Paste the key only into the secure card, never into the chat." in html
@@ -61,3 +78,22 @@ def test_standalone_compose_has_no_umbrel_vars() -> None:
     assert "app_proxy" not in compose
     assert "AUTH_MODE: standalone" in compose
     assert "ghcr.io/fpc26/deskbot:0.3.1" in compose
+
+
+def test_mit_license_and_third_party_notices() -> None:
+    license_text = _read(ROOT / "LICENSE")
+    assert "MIT License" in license_text
+    assert "Copyright (c) 2026 fpc26" in license_text
+    notices = _read(ROOT / "THIRD_PARTY_NOTICES.md")
+    assert "Apache License 2.0" in notices
+    assert "vosk-model-small-en-us-0.15" in notices
+    assert "2023.11.14-2" in notices
+    assert "en_US-kristin-medium" in notices
+    assert "does **not** name a license" in notices
+    dockerfile = _read(ROOT / "Dockerfile")
+    assert 'org.opencontainers.image.licenses="MIT"' in dockerfile
+    readme = _read(ROOT / "README.md")
+    assert "## License" in readme
+    assert "assets/deskbot-header.png" in readme
+    assert "does not currently include an open-source license" not in readme
+    assert (ROOT / "assets" / "deskbot-header.png").is_file()

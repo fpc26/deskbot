@@ -82,6 +82,16 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/favicon.ico")
+def favicon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "favicon.ico")
+
+
+@app.get("/apple-touch-icon.png")
+def apple_touch_icon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "apple-touch-icon.png")
+
+
 @app.get("/setup-qr.svg")
 def setup_qr(request: Request) -> Response:
     url = request_setup_url({key.lower(): value for key, value in request.headers.items()})

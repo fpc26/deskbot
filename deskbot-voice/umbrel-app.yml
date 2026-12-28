@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 name: Deskbot
 tagline: Local-first desk voice assistant for a USB speakerphone
-icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
+icon: https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 category: Productivity
 version: "0.3.1"
 port: 8747
@@ -30,10 +30,11 @@ submission: https://github.com/fpc26
 repo: https://github.com/fpc26/deskbot
 support: https://github.com/fpc26/deskbot/issues
 gallery:
-  - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.svg
+  - https://raw.githubusercontent.com/fpc26/deskbot/main/deskbot-voice/icon.png
 releaseNotes: >-
   The signing key is no longer pasted into the bot chat. Connect now uses a
-  secure key card, then the webhook URL.
+  secure key card, then the webhook URL. Deskbot now uses the owner-picked
+  app icon.
 dependencies: []
 path: ""
 defaultUsername: ""

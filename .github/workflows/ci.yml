@@ -38,6 +38,10 @@ jobs:
           curl -fsS http://127.0.0.1:8747/api/session | grep -q standalone
           curl -fsS http://127.0.0.1:8747/api/session | grep -q '"authenticated":true'
           curl -fsS http://127.0.0.1:8747/setup-qr.svg | grep -q "<svg"
+          curl -fsS http://127.0.0.1:8747/ | grep -q 'logo.png'
+          curl -fsS -o /dev/null http://127.0.0.1:8747/favicon.ico
+          curl -fsS -o /dev/null http://127.0.0.1:8747/apple-touch-icon.png
+          curl -fsS -o /dev/null http://127.0.0.1:8747/static/logo.png
           docker compose -f docker-compose.ci.yml down
 
   publish:

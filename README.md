@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/deskbot-header.png" alt="Deskbot" width="160" />
+</p>
+
 # Deskbot
 
 A Raspberry Pi 4 way to talk to your own Grok Bot. Speech-to-text and
@@ -12,9 +16,6 @@ The same container image runs in two ways:
 
 umbrelOS itself is licensed under the PolyForm Noncommercial license. The Umbrel
 package is for people who already run Umbrel.
-
-This repository does not currently include an open-source license file. The
-owner decides the license.
 
 ## What you need
 
@@ -171,20 +172,31 @@ The smoke test feeds a WAV through Vosk, a mocked brain, and Piper, then checks
 that a WAV comes out. CI runs that path on amd64 and also starts the standalone
 Compose file in test mode (no USB audio device required).
 
+## License
+
+Deskbot is released under the MIT License. See [LICENSE](LICENSE).
+Copyright (c) 2026 fpc26.
+
 ## Third-party licenses
+
+Bundled components and the upstream sources used to check each license are
+listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 | Component | License |
 | --- | --- |
-| Vosk API and `vosk-model-small-en-us-0.15` | Apache 2.0 |
+| Vosk API 0.3.45 | Apache 2.0 |
+| `vosk-model-small-en-us-0.15` | Apache 2.0 |
 | Piper engine (`rhasspy/piper` 2023.11.14-2 binary) | MIT |
-| Voice `en_US-kristin-medium` | Public domain dataset (LibriVox), trained from scratch |
+| eSpeak NG, linked by that Piper binary | GPL-3.0-or-later |
+| Voice `en_US-kristin-medium` | Model card names the LibriVox dataset as public domain; the trainer lists the voice as public domain. The model card does not name a separate license for the weights. |
 | segno (QR codes) | BSD |
 
 The kristin `MODEL_CARD` is copied into the image at
 `/opt/models/KRISTIN_MODEL_CARD`.
 
 The current PyPI package `piper-tts` is GPL-3.0. This image uses the older MIT
-rhasspy Piper binary instead.
+rhasspy Piper binary instead. That binary still ships eSpeak NG, which is
+GPL-3.0-or-later.
 
 ## Credits
 

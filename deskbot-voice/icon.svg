@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Deskbot">
-  <rect width="128" height="128" rx="28" fill="#1c2e24"/>
-  <rect x="50" y="22" width="28" height="52" rx="14" fill="#d4a24a"/>
-  <path d="M36 62c0 16 12 28 28 28s28-12 28-28" fill="none" stroke="#eef6ef" stroke-width="8" stroke-linecap="round"/>
-  <rect x="60" y="90" width="8" height="16" rx="3" fill="#eef6ef"/>
-  <rect x="46" y="104" width="36" height="8" rx="4" fill="#eef6ef"/>
-</svg>
