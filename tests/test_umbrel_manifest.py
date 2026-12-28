@@ -92,6 +92,9 @@ def test_mit_license_and_third_party_notices() -> None:
     assert "does **not** name a license" in notices
     dockerfile = _read(ROOT / "Dockerfile")
     assert 'org.opencontainers.image.licenses="MIT"' in dockerfile
+    assert "COPY LICENSE THIRD_PARTY_NOTICES.md /app/" in dockerfile
+    dockerignore = _read(ROOT / ".dockerignore")
+    assert "!THIRD_PARTY_NOTICES.md" in dockerignore
     readme = _read(ROOT / "README.md")
     assert "## License" in readme
     assert "assets/deskbot-header.png" in readme
